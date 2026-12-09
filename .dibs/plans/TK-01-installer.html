@@ -243,23 +243,13 @@ if (location.protocol === "file:" && document.querySelector("pre.mermaid")) {
       once. An <code>AGENTS.md</code> that already has a <code># DiBS Workflow</code> section is never
       edited; when that section differs from this repo's, the script prints a <code>diff</code>
       command to compare them by hand.</p>
-    <pre class="mermaid">flowchart TD
-  S["./install.sh &lt;project&gt;"] --> K[".agents/skills/dibs-plan/"]
-  K -->|rm -rf then cp -R| K2["added / updated"]
-  S --> L{".claude/skills/dibs-plan exists?"}
-  L -->|no| L2["ln -s ../../.agents/skills/dibs-plan"]
-  L -->|yes| L3["kept"]
-  S --> A{"AGENTS.md"}
-  A -->|missing| A1["copy"]
-  A -->|"has # DiBS Workflow"| A2["kept, diff hint if different"]
-  A -->|"no DiBS section"| A3["append after ---"]
-  S --> P{".dibs/PROJECT.yml"}
-  P -->|missing| P1["templates/PROJECT.yml, __NAME__ = folder name"]
-  P -->|present| P2["kept"]
-  S --> J{"justfile has plan-check:?"}
-  J -->|no justfile| J1["copy templates/justfile"]
-  J -->|no| J2["append recipes"]
-  J -->|yes| J3["kept"]</pre>
+    <pre class="mermaid">flowchart LR
+  S["install.sh PATH"] --> Q{"Who owns<br/>the file?"}
+  Q -->|"DiBS"| R["Replace from this repo<br/>.agents/skills/dibs-plan/"]
+  Q -->|"the project"| E{"In the<br/>project?"}
+  E -->|"missing"| C["Create<br/>AGENTS.md, .dibs/PROJECT.yml,<br/>.docs/CODEBASE.md, justfile,<br/>.claude/skills/dibs-plan link"]
+  E -->|"no DiBS part"| A["Append once<br/>AGENTS.md DiBS section,<br/>plan and plan-check recipes"]
+  E -->|"has DiBS part"| K["Keep<br/>diff hint when the<br/>AGENTS.md section differs"]</pre>
   </article>
 
   <article>
