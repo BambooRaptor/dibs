@@ -1,0 +1,159 @@
+id: TK-02
+what: "Hardening pass: renderer and installer bug fixes, YAML checked against a schema, one-line install, tests and CI"
+title: DiBS Hardening
+why: >
+  An outside review found seven bugs that all reproduce: a plan path can write outside `.dibs/`,
+  a `$` in a title garbles the page, an empty `steps:` crashes the renderer, and `just plan`
+  fails on a fresh install. Setup takes three manual steps including `npm i -D yaml`, a typo in
+  a track file only shows up as a Node stack trace, `AGENTS.md` assumes Claude, and nothing is
+  tested. This Track fixes all of it while keeping YAML as the format.
+how: >
+  Bundle the `yaml` parser into the skill so no project needs npm, add a schema checker that
+  names the file, line and key for every mistake, fix the seven bugs with a test for each, make
+  the installer runnable as one `curl` line and safe on re-runs, load one pinned Mermaid file
+  with an integrity hash, trim `AGENTS.md` to the workflow, and run it all in GitHub Actions.
+plan: plans/TK-02-hardening.html
+updated: 2026-12-10
+status: in-progress
+target: null
+
+files:
+  - path: .agents/skills/dibs-plan/scripts/render.mjs
+    change: edit
+    why: Fixes bugs 1–6, reads YAML through the bundled parser, runs the schema check before rendering, and turns parse errors into `file:line:col` messages.
+  - path: .agents/skills/dibs-plan/scripts/schema.mjs
+    change: new
+    why: The rules for track files, `PROJECT.yml` and `PROJECT-archive.yml` as one table, and `check(doc, file)` that returns every problem with its line.
+  - path: .agents/skills/dibs-plan/scripts/vendor/yaml.mjs
+    change: new
+    why: Single-file build of the `yaml` 2.x package (ISC licence header kept), so the skill needs no npm install anywhere.
+  - path: .agents/skills/dibs-plan/assets/shell.html
+    change: edit
+    why: Loads `mermaid@11.4.1/dist/mermaid.min.js` as one classic script with an `integrity` hash instead of an unhashed module import.
+  - path: .agents/skills/dibs-plan/SKILL.md
+    change: edit
+    why: Drops the npm requirement, documents the schema check and its error format, and takes over the full YAML key reference from `AGENTS.md`.
+  - path: AGENTS.md
+    change: edit
+    why: Lean and agent-neutral. Keeps the phases, hierarchy and rules; Claude-only tools become "if your agent has it" notes; the file shapes move to the skill; the step ID table is corrected; the DiBS part sits between `dibs:start` and `dibs:end` markers.
+  - path: install.sh
+    change: edit
+    why: Fixes the `&` bug, works when piped from `curl` by fetching the repo itself, replaces the marked DiBS block in an existing `AGENTS.md` instead of pasting the whole file, and drops the npm step.
+  - path: scripts/build-vendor.mjs
+    change: new
+    why: Repo tooling, not shipped. Rebuilds `vendor/yaml.mjs` from the pinned `yaml` version with esbuild.
+  - path: test/render.test.mjs
+    change: new
+    why: One `node:test` case per renderer bug, plus schema errors with line numbers and `--check` behaviour.
+  - path: test/install.test.mjs
+    change: new
+    why: "Runs `install.sh` in temp folders: empty project, existing `AGENTS.md` and justfile, marked block update, `&` in the folder name, re-run."
+  - path: .github/workflows/ci.yml
+    change: new
+    why: On push and pull request, Node 20, 22 and 24 on Ubuntu and macOS run `npm test`, `node render.mjs --check`, `shellcheck install.sh`, and a check that the vendored parser matches the pinned version.
+  - path: package.json
+    change: edit
+    why: "`engines: node >=20`, `test` and `build:vendor` scripts; `yaml` and `esbuild` stay dev-only for building the vendor file."
+  - path: README.md
+    change: edit
+    why: One-line install, Node 20+, no npm step, and an accurate description of what a re-run replaces.
+  - path: CHANGELOG.md
+    change: edit
+    why: Entry for this Track.
+
+decisions:
+  - id: TK-02-D-01
+    decision: Keep YAML, and check every file against a schema with `file:line:col` errors
+    reason: Most readable format for long prose, what agents write most reliably, and no migration for existing projects. The checker gives the safety a typed format would. Chosen over Ion, TOML, KDL, KSON, TypeScript and the config languages after comparing them.
+  - id: TK-02-D-02
+    decision: Bundle the `yaml` package into the skill instead of requiring `npm i -D yaml`
+    reason: Removes a setup step and makes DiBS work in Python, Go or any project that has Node. The bundle is about 115 KB and is rebuilt from a pinned version by `npm run build:vendor`.
+  - id: TK-02-D-03
+    decision: Hand-written checker in `schema.mjs`, no JSON Schema validator dependency
+    reason: The rules are small (a few required keys, three status lists, ID patterns), and own code can point at YAML line numbers directly. Unknown keys warn instead of failing so projects can add their own fields.
+  - id: TK-02-D-04
+    decision: No `CLAUDE.md`; `AGENTS.md` only, trimmed to the workflow
+    reason: Your call. Claude Code reads `AGENTS.md` here; the file shapes move to the skill, which is where agents read them while writing plans.
+  - id: TK-02-D-05
+    decision: The installer owns only the text between `<!-- dibs:start -->` and `<!-- dibs:end -->` in an existing `AGENTS.md`
+    reason: A re-run can then update the DiBS rules in place instead of printing a diff command, and nothing outside the markers is ever touched. A file with an old unmarked `# DiBS Workflow` section is left alone with a hint.
+  - id: TK-02-D-06
+    decision: Mermaid as one pinned classic script with a subresource-integrity hash
+    reason: The module build pulls in many chunk files that can't each carry a hash; `mermaid.min.js` is one file. jsDelivr is on the Artifact viewer's allow-list. Offline, diagram source stays readable.
+  - id: TK-02-D-07
+    decision: Node 20 or newer
+    reason: Node 18 reached end of life in April 2025; `node:test` and the APIs used are stable in 20. The renderer prints the version it needs instead of failing obscurely.
+  - id: TK-02-D-08
+    decision: No LICENSE file
+    reason: Your call. The repo stays public but not licensed for reuse.
+  - id: TK-02-D-09
+    decision: "One-line install: `curl -fsSL https://raw.githubusercontent.com/BambooRaptor/dibs/main/install.sh | bash -s -- PATH`"
+    reason: The script downloads the repo tarball itself when it is not run from a clone, and `DIBS_REF` pins a tag or commit. Cloning and running `./install.sh PATH` keeps working for people who want to read it first. `npx` was not chosen because it needs npm, which the bundled parser removes.
+sections:
+  - id: S-01
+    concern: Renderer and schema
+    status: pending
+    steps:
+      - id: S-01-ST-01
+        description: Vendor the `yaml` parser and add `scripts/build-vendor.mjs`
+        status: pending
+        testable: "`node render.mjs --all` works in a folder with no node_modules"
+      - id: S-01-ST-02
+        description: Write `schema.mjs` and run it before every render and in `--check`
+        status: pending
+        testable: "A track with `status: done` fails with `TK-XX.yml:LINE:COL steps[N].status` and the allowed values"
+      - id: S-01-ST-03
+        description: Fix bugs 1–6 in `render.mjs`, each with a failing test first
+        status: pending
+        testable: "`npm test` passes; the reported repro for each bug now gives the right page or a clear error"
+  - id: S-02
+    concern: Page shell
+    status: pending
+    steps:
+      - id: S-02-ST-01
+        description: Load pinned `mermaid.min.js` with an integrity hash; re-render and republish TK-01 and TK-02
+        status: pending
+        testable: Headless Chrome under the viewer's script rules renders every diagram; a wrong hash leaves readable source
+      - id: S-02-ST-02
+        description: Diagrams on the TK-01 and TK-02 Artifacts in the real viewer
+        status: pending
+        checkpoint: true
+        testable: Both pages show drawn diagrams in light and dark
+  - id: S-03
+    concern: Installer
+    status: pending
+    steps:
+      - id: S-03-ST-01
+        description: Fix the `&` bug, add the marked `AGENTS.md` block, drop the npm step
+        status: pending
+        testable: "`test/install.test.mjs` covers empty, existing, marked, legacy and `a&b` projects"
+      - id: S-03-ST-02
+        description: Make `install.sh` work when piped from `curl` (downloads the repo tarball to a temp folder)
+        status: pending
+        testable: The one-liner installs into a scratch folder and `just plan` then exits 0
+  - id: S-04
+    concern: Docs
+    status: pending
+    steps:
+      - id: S-04-ST-01
+        description: Trim `AGENTS.md`, move file shapes into `SKILL.md`, fix the step ID table, make Claude-only parts conditional
+        status: pending
+        testable: "`AGENTS.md` names no Claude-only tool without an \"if your agent has it\" note; IDs match `schema.mjs`"
+      - id: S-04-ST-02
+        description: Update README (one-line install, Node 20+, what a re-run replaces), `package.json` engines, CHANGELOG
+        status: pending
+        testable: README commands run as written in a scratch folder
+  - id: S-05
+    concern: CI and release
+    status: pending
+    dependencies: [S-01, S-02, S-03, S-04]
+    steps:
+      - id: S-05-ST-01
+        description: Add the GitHub Actions workflow and push to `main`
+        status: pending
+        testable: The first run is green on every Node and OS in the matrix
+      - id: S-05-ST-02
+        description: Run the one-line install on a real project of yours and render a plan
+        status: pending
+        checkpoint: true
+        testable: Install, `just plan`, and a deliberate typo in a track all behave as the README says

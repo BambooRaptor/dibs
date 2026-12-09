@@ -15,4 +15,9 @@ decisions:
 targets: []
 
 # Active and pending Tracks only; complete ones move to PROJECT-archive.yml
-tracks: []
+tracks:
+  - id: TK-02
+    what: "Hardening pass: renderer and installer bug fixes, YAML checked against a schema, one-line install, tests and CI"
+    status: in-progress
+    target: null
+    file: tracks/TK-02.yml

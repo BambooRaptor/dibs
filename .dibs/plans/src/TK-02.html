@@ -1,0 +1,209 @@
+<section id="glance">
+  <h2>At a glance</h2>
+  <ul class="facts">
+    <li>Installing DiBS is one line: <code>curl -fsSL …/install.sh | bash -s -- ~/code/my-app</code>. No <code>npm i -D yaml</code>, and it works in projects that aren't JavaScript.</li>
+    <li>A mistake in a track file stops the render with <code>.dibs/tracks/TK-07.yml:14:7 steps[1].status: "done" must be one of pending, in-progress, complete</code> instead of a stack trace.</li>
+    <li><code>just plan</code> on a fresh install says there are no plans yet and exits 0.</li>
+    <li>Re-running the installer updates the DiBS rules inside a marked block of your <code>AGENTS.md</code> and touches nothing else.</li>
+    <li>Every fix has a test, and GitHub Actions runs them on each push.</li>
+  </ul>
+</section>
+
+<section id="before-after">
+  <h2>Before and after</h2>
+  <p>Today a new project needs a clone, the installer, and an npm install, and the first
+    <code>just plan</code> fails because there are no plans yet. A bad track file shows a Node stack
+    trace. After this Track, the installer is the only step, and every track file is checked before
+    any page is written.</p>
+  <pre class="mermaid">flowchart LR
+  subgraph Before
+    direction TB
+    B1["git clone dibs"] --> B2["./install.sh PATH"]
+    B2 --> B3["npm i -D yaml<br/>(needs package.json)"]
+    B3 --> B4["just plan"]
+    B4 -->|no plans yet| B5["exit 1: usage error"]
+    B4 -->|typo in YAML| B6["Node stack trace"]
+  end
+  subgraph After
+    direction TB
+    A1["curl … install.sh | bash -s -- PATH"] --> A2["just plan"]
+    A2 -->|no plans yet| A3["'No plan sources yet', exit 0"]
+    A2 -->|typo in YAML| A4["TK-07.yml:14:7 steps[1].status …"]
+    A2 -->|valid| A5["page written"]
+  end</pre>
+</section>
+
+<section id="how">
+  <h2>How it works</h2>
+
+  <article>
+    <h3>Checked YAML</h3>
+    <p>The renderer no longer looks for a <code>yaml</code> package in the project. It imports
+      <code>scripts/vendor/yaml.mjs</code>, a single-file build of <code>yaml</code> 2.x made by
+      <code>npm run build:vendor</code> in this repo. Each file is read with
+      <code>parseDocument</code> plus a <code>LineCounter</code>, so both syntax errors and schema
+      errors carry a line and column. Duplicate keys are a syntax error (the parser's
+      <code>uniqueKeys</code> default).</p>
+    <p><code>schema.mjs</code> holds the rules as one table and a <code>check(doc, file)</code>
+      function that walks the parsed document and collects every problem, not just the first.
+      Required keys missing, a wrong type, a value outside its list, an ID that doesn't match its
+      pattern, <code>steps</code> and <code>sections</code> both present, an open decision with no
+      recommendation, and a <code>plan</code> path that leaves <code>.dibs/plans/</code> are
+      errors. Unknown keys are warnings, so a project can add its own fields.</p>
+    <pre class="mermaid">sequenceDiagram
+  participant J as just plan TK-07
+  participant R as render.mjs
+  participant Y as vendor/yaml.mjs
+  participant S as schema.mjs
+  J->>R: node render.mjs TK-07
+  R->>Y: parseDocument(text, lineCounter)
+  alt syntax error
+    Y-->>R: YAMLParseError with linePos
+    R-->>J: TK-07.yml:9:3 bad indentation, exit 1
+  else parsed
+    R->>S: check(doc, "tracks/TK-07.yml")
+    alt problems
+      S-->>R: [{line, col, path, message}]
+      R-->>J: every problem as file:line:col path: message, exit 1
+    else clean
+      R->>R: fill markers, write page
+      R-->>J: TK-07: written
+    end
+  end</pre>
+    <pre><code>// schema.mjs
+export const STATUS = ["pending", "in-progress", "complete", "blocked", "abandoned", "deferred", "wishlist"];
+export const STEP_STATUS = ["pending", "in-progress", "complete"];
+export const CHANGE = ["new", "edit", "delete"];
+
+export function check(doc, file) // → Problem[]
+// type Problem = { file: string, line: number, col: number, path: string, message: string, level: "error" | "warning" }
+
+// Output, one line per problem:
+// .dibs/tracks/TK-07.yml:14:7 steps[1].status: "done" must be one of pending, in-progress, complete
+// .dibs/tracks/TK-07.yml:3:1 plan: must be plans/&lt;name&gt;.html inside .dibs/plans/
+// .dibs/tracks/TK-07.yml:21:5 decisions[0]: open decision needs a recommendation</code></pre>
+    <p><code>--check</code> now runs the schema over every file in <code>.dibs/tracks/</code> and both
+      project files, not only the ones with a plan source, then compares rendered pages as before.</p>
+  </article>
+
+  <article>
+    <h3>The seven renderer and installer bugs</h3>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>#</th><th>Repro today</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td><code>plan: ../../escaped.html</code> writes outside <code>.dibs/</code></td><td>Schema requires <code>plans/&lt;name&gt;.html</code>; the renderer also resolves the path and refuses anything outside <code>.dibs/plans/</code>.</td></tr>
+          <tr><td>2</td><td><code>title: "Costs $&amp; more"</code> renders as <code>Costs {{title}}amp; more</code></td><td>Replace <code>{{title}}</code> with a function, like <code>{{body}}</code> already is, so <code>$</code> patterns are literal.</td></tr>
+          <tr><td>3</td><td>Empty <code>steps:</code> (null) throws <code>Cannot read properties of null</code></td><td><code>?? []</code> for files, decisions, steps and sections; an empty list renders "None."</td></tr>
+          <tr><td>4</td><td><code>plan: plans/sub/x.html</code> fails with <code>ENOENT</code></td><td><code>mkdirSync(dirname(out), { recursive: true })</code> before writing.</td></tr>
+          <tr><td>5</td><td>Bad YAML prints a parser stack trace</td><td>Catch parse errors and print <code>file:line:col message</code>, exit 1.</td></tr>
+          <tr><td>6</td><td><code>just plan</code> with no sources exits 1 with a usage error</td><td><code>--all</code> with nothing to render prints "No plan sources yet in .dibs/plans/src/" and exits 0.</td></tr>
+          <tr><td>7</td><td>Folder <code>a&amp;b</code> gets <code>name: a__NAME__b</code></td><td>Fill the template with bash parameter expansion (<code>${tpl//__NAME__/$name}</code>), not <code>sed</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </article>
+
+  <article>
+    <h3>Installer: one line, and a marked block in <code>AGENTS.md</code></h3>
+    <p>When <code>install.sh</code> runs from a clone it copies from beside itself, as today. When it is
+      piped from <code>curl</code> there is no folder beside it, so it downloads
+      <code>codeload.github.com/BambooRaptor/dibs/tar.gz/main</code> into a temp folder, installs from
+      there and deletes it. <code>DIBS_REF</code> can pin a tag or commit.</p>
+    <p>The DiBS part of <code>AGENTS.md</code> sits between <code>&lt;!-- dibs:start --&gt;</code> and
+      <code>&lt;!-- dibs:end --&gt;</code>. The installer only ever writes inside those markers.</p>
+    <pre class="mermaid">stateDiagram-v2
+  [*] --> NoFile: project has no AGENTS.md
+  [*] --> Plain: AGENTS.md without DiBS
+  [*] --> Marked: AGENTS.md with the start and end markers
+  [*] --> Legacy: AGENTS.md with an unmarked DiBS Workflow heading
+  NoFile --> Done: create file = marked block
+  Plain --> Done: append marked block after a blank line
+  Marked --> Done: replace text between markers
+  Legacy --> Done: leave as is, print how to switch to markers
+  Done --> [*]</pre>
+    <pre><code>curl -fsSL https://raw.githubusercontent.com/BambooRaptor/dibs/main/install.sh | bash -s -- ~/code/my-app
+DIBS_REF=v1.0.0 curl -fsSL … | bash -s -- ~/code/my-app   # pin a version
+git clone https://github.com/BambooRaptor/dibs ~/dibs &amp;&amp; ~/dibs/install.sh ~/code/my-app   # read it first</code></pre>
+  </article>
+
+  <article>
+    <h3>Pinned Mermaid</h3>
+    <p>The shell swaps the dynamic <code>import()</code> of the module build for one classic script
+      with a subresource-integrity hash. The browser refuses the file if its bytes differ from the
+      hash, and the diagram source stays on the page as readable text, the same as offline.</p>
+    <pre><code>&lt;script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"
+        integrity="sha384-…" crossorigin="anonymous" defer&gt;&lt;/script&gt;
+&lt;script type="module"&gt;
+  // waits for window.mermaid, then mermaid.run({ nodes: pending }) with the viewer's theme
+&lt;/script&gt;</code></pre>
+  </article>
+
+  <article>
+    <h3>Lean <code>AGENTS.md</code></h3>
+    <p><code>AGENTS.md</code> keeps what an agent needs at the start of every conversation: the
+      hierarchy, the three phases, the "do not skip" rules and the ID scheme. The full YAML key
+      reference moves to <code>SKILL.md</code>, next to the schema it mirrors, since agents read it
+      while writing a plan. Claude-only parts become conditional: "publish as a private Artifact if
+      your agent can, otherwise give the local path"; "ask blocking questions with your agent's
+      question tool, or in chat". The step ID row becomes <code>S-XX-ST-XX</code>. No
+      <code>CLAUDE.md</code> is added.</p>
+  </article>
+
+  <article>
+    <h3>Tests and CI</h3>
+    <pre class="mermaid">flowchart LR
+  P["push / pull request"] --> M["matrix: Node 20, 22, 24<br/>ubuntu-latest, macos-latest"]
+  M --> T["npm test<br/>test/render.test.mjs<br/>test/install.test.mjs"]
+  M --> C["node render.mjs --check<br/>(this repo's own .dibs)"]
+  M --> SH["shellcheck install.sh"]
+  M --> V["build:vendor, then git diff --exit-code<br/>(vendored yaml matches the pin)"]</pre>
+    <p>Tests use <code>node:test</code> and temp folders, with no extra dependencies. Each bug in
+      the table gets a test that fails before its fix.</p>
+  </article>
+</section>
+
+<section id="data">
+  <h2>Data</h2>
+  <p>No change to the shape of track or project files: existing files stay valid unless they hold
+    a real mistake, which the checker now reports.</p>
+  <div class="table-box">
+    <table>
+      <thead><tr><th>Key / file</th><th>Type</th><th>Written by</th><th>Read by</th><th>Change</th></tr></thead>
+      <tbody>
+        <tr><td class="path">package.json engines.node</td><td>"&gt;=20"</td><td>this repo</td><td>npm, CI</td><td><span class="kind new">new</span></td></tr>
+        <tr><td class="path">DIBS_REF</td><td>env var, branch, tag or commit</td><td>the person installing</td><td>install.sh</td><td><span class="kind new">new</span></td></tr>
+        <tr><td class="path">&lt;!-- dibs:start/end --&gt;</td><td>markers in AGENTS.md</td><td>install.sh</td><td>install.sh</td><td><span class="kind new">new</span></td></tr>
+        <tr><td class="path">yaml package in projects</td><td>npm dependency</td><td>the person installing</td><td>render.mjs</td><td><span class="kind delete">delete</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- dibs:files -->
+
+<!-- dibs:decisions -->
+
+<!-- dibs:steps -->
+
+<section id="risks">
+  <h2>Risks and rollback</h2>
+  <ul class="facts">
+    <li>The vendored parser can fall behind security fixes. It is rebuilt from a pinned version, CI fails if the file drifts from that pin, and bumping the pin is one line.</li>
+    <li>The schema may reject files an existing project relies on, such as RE Motoverse's older tracks. Unknown keys only warn; anything else it rejects is a real mistake to fix. Running <code>--check</code> on RE Motoverse before switching it over shows the list first.</li>
+    <li><code>curl | bash</code> runs code from the internet. The README shows the clone route, and <code>DIBS_REF</code> pins a reviewed version.</li>
+    <li>Text someone writes inside the <code>dibs:start/end</code> markers is replaced on the next install. The markers carry a comment saying so.</li>
+    <li>Out of scope: moving RE Motoverse onto this version. That is a later installer run plus a <code>--check</code> pass.</li>
+    <li>Rollback: every change is in this repo's history; a project re-runs the installer with <code>DIBS_REF</code> set to the previous commit.</li>
+  </ul>
+</section>
+
+<section id="testing">
+  <h2>Testing</h2>
+  <ul class="facts">
+    <li><code>npm test</code>: renderer bugs 1–6, schema errors with line numbers, duplicate keys, <code>--check</code> over all files; installer cases for empty, plain, marked, legacy and <code>a&amp;b</code> projects, and a re-run.</li>
+    <li><code>node .agents/skills/dibs-plan/scripts/render.mjs --check</code> on this repo.</li>
+    <li>Headless Chrome under the Artifact viewer's script rules for the rendered TK-01 and TK-02 pages, including a deliberately wrong hash.</li>
+    <li>You: diagrams in the real Artifact viewer, then the one-line install on a project of yours.</li>
+  </ul>
+</section>
