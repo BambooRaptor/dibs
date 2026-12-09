@@ -3,16 +3,26 @@
 //
 //   node render.mjs TK-74            render one page (TK-XX or TG-XX)
 //   node render.mjs --all            render every page that has a source file
-//   node render.mjs --check [IDs]    exit 1 and list pages that differ from a fresh render
+//   node render.mjs --check [IDs]    check every .dibs file, then list pages that differ from a fresh render
 //
 // Sources live in .dibs/plans/src/<ID>.html and must contain the markers for the generated
 // sections: <!-- dibs:files -->, <!-- dibs:decisions -->, <!-- dibs:steps --> for a Track,
 // <!-- dibs:tracks --> for a Target. Output is deterministic, so --check is stable.
+//
+// Every YAML file is checked against schema.mjs first; mistakes are printed as file:line:col.
+// YAML is parsed by the bundled vendor/yaml.mjs, so no project needs an npm install.
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join, relative } from "node:path";
+const [major] = process.versions.node.split(".").map(Number);
+if (major < 20) {
+  console.error(`dibs-plan: needs Node 20 or newer (this is ${process.versions.node})`);
+  process.exit(1);
+}
+
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { LineCounter, parseDocument } from "./vendor/yaml.mjs";
+import { check, format } from "./schema.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SHELL = join(here, "..", "assets", "shell.html");
@@ -34,17 +44,46 @@ function findRoot(start) {
 
 const root = findRoot(process.cwd());
 const dibs = join(root, ".dibs");
+const plansDir = resolve(dibs, "plans");
+const rel = (p) => relative(root, p);
 
-// Uses the project's yaml or js-yaml package, so the skill has no install step of its own.
-function loadYamlParser() {
-  const req = createRequire(join(root, "package.json"));
-  try { return req("yaml").parse; } catch {}
-  try { return req("js-yaml").load; } catch {}
-  fail("needs the `yaml` (or `js-yaml`) npm package in this project: npm i -D yaml");
+// ── Reading and checking YAML ────────────────────────────────────────────────────────────────
+// Problems are collected across files so one run reports all of them, then printed together.
+const problems = [];
+const cache = new Map();
+
+function load(path, kind) {
+  if (cache.has(path)) return cache.get(path);
+  const file = rel(path);
+  const lineCounter = new LineCounter();
+  const doc = parseDocument(readFileSync(path, "utf8"), { lineCounter, prettyErrors: false });
+  let data = null;
+  if (doc.errors.length) {
+    for (const e of doc.errors) {
+      const pos = lineCounter.linePos(e.pos?.[0] ?? 0);
+      // The parser's message ends with a code excerpt; the first line is the useful part.
+      problems.push({ file, line: pos.line, col: pos.col, path: "(syntax)", message: e.message.split("\n")[0].replace(/ at line \d+, column \d+:?$/, ""), level: "error" });
+    }
+  } else {
+    const found = check(doc, lineCounter, kind, file);
+    problems.push(...found);
+    if (!found.some((p) => p.level === "error")) data = doc.toJS() ?? {};
+  }
+  cache.set(path, data);
+  return data;
 }
-const parseYaml = loadYamlParser();
-const readYaml = (p) => parseYaml(readFileSync(p, "utf8"));
 
+// Prints collected problems; exits 1 if any is an error.
+function report() {
+  for (const p of problems.splice(0)) console.error(format(p));
+}
+function reportAndStop() {
+  const errors = problems.some((p) => p.level === "error");
+  report();
+  if (errors) process.exit(1);
+}
+
+// ── HTML pieces ──────────────────────────────────────────────────────────────────────────────
 const esc = (s) =>
   String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // Plain YAML text → HTML: escaped, `backticks` become <code>, whitespace collapsed.
@@ -72,7 +111,8 @@ ${rows}
 </header>`;
 }
 
-function filesSection(files = []) {
+function filesSection(files) {
+  files = files ?? [];
   if (!files.length) return `<section id="files">\n  <h2>Files</h2>\n  <p>None.</p>\n</section>`;
   const rows = files
     .map((f) => {
@@ -93,7 +133,8 @@ ${rows}
 </section>`;
 }
 
-function decisionsSection(decisions = []) {
+function decisionsSection(decisions) {
+  decisions = decisions ?? [];
   if (!decisions.length) return `<section id="decisions">\n  <h2>Decisions</h2>\n  <p>None.</p>\n</section>`;
   // Open decisions first: they are what the reader has to act on.
   const sorted = [...decisions].sort((a, b) => (b.status === "open") - (a.status === "open"));
@@ -113,8 +154,8 @@ function decisionsSection(decisions = []) {
   return `<section id="decisions">\n  <h2>Decisions</h2>\n  <div class="decisions">\n${cards}\n  </div>\n</section>`;
 }
 
-function stepItems(steps = []) {
-  return steps
+function stepItems(steps) {
+  return (steps ?? [])
     .map((s) => {
       const cls = [s.checkpoint && "checkpoint", s.status === "complete" && "done"].filter(Boolean).join(" ");
       const text = s.checkpoint ? `<strong>Checkpoint:</strong> ${inline(s.description)}` : inline(s.description);
@@ -138,22 +179,25 @@ ${stepItems(sec.steps)}
   </div>`
       )
       .join("\n");
-  } else {
+  } else if (track.steps?.length) {
     body = `  <ol class="steps">\n${stepItems(track.steps)}\n  </ol>`;
+  } else {
+    return `<section id="steps">\n  <h2>Steps</h2>\n  <p>None yet.</p>\n</section>`;
   }
   return `<section id="steps">\n  <h2>Steps</h2>\n${intro}\n${body}\n</section>`;
 }
 
 function tracksSection(target, project) {
-  const index = new Map((project.tracks || []).map((t) => [t.id, t]));
-  const rows = (target.tracks || [])
+  const index = new Map((project.tracks ?? []).map((t) => [t.id, t]));
+  const rows = (target.tracks ?? [])
     .map((id) => {
       const t = index.get(id) || { id };
       let plan = "";
       const file = t.file && join(dibs, t.file);
       if (file && existsSync(file)) {
-        const y = readYaml(file);
-        if (y.plan) plan = `<a href="${esc(relative("plans", y.plan))}">plan page</a>`;
+        const y = load(file, "track");
+        // Link relative to the Target page's own folder, so pages in subfolders still link.
+        if (y?.plan) plan = `<a href="${esc(relative(dirname(target.plan), y.plan))}">plan page</a>`;
       }
       return `        <tr><td class="path">${esc(id)}</td><td>${inline(t.what)}</td><td><span class="chip ${chipStatus(t.status)}">${esc(t.status || "pending")}</span></td><td>${plan}</td></tr>`;
     })
@@ -182,39 +226,57 @@ function fill(src, markers, srcPath) {
   let out = src;
   for (const [name, html] of Object.entries(markers)) {
     const tag = `<!-- dibs:${name} -->`;
-    if (!out.includes(tag)) fail(`${relative(root, srcPath)} is missing the marker ${tag}`);
-    out = out.replace(tag, html);
+    if (!out.includes(tag)) fail(`${rel(srcPath)} is missing the marker ${tag}`);
+    out = out.replace(tag, () => html);
   }
+  return out;
+}
+
+// ── Building one page ────────────────────────────────────────────────────────────────────────
+function loadProject() {
+  const project = load(join(dibs, "PROJECT.yml"), "project");
+  // Complete Tracks live in PROJECT-archive.yml; a Target's table still lists them.
+  const archivePath = join(dibs, "PROJECT-archive.yml");
+  const archive = existsSync(archivePath) ? load(archivePath, "archive") : null;
+  reportAndStop();
+  return { ...project, tracks: [...(project.tracks ?? []), ...(archive?.tracks ?? [])] };
+}
+
+// The output path must stay inside .dibs/plans/, whatever the YAML says.
+function outputPath(plan, id) {
+  const out = resolve(dibs, plan);
+  if (!out.startsWith(plansDir + sep)) fail(`${id}: plan path ${plan} is outside .dibs/plans/`);
   return out;
 }
 
 function build(id) {
   const srcPath = join(dibs, "plans", "src", `${id}.html`);
-  if (!existsSync(srcPath)) fail(`no source file ${relative(root, srcPath)}`);
+  if (!existsSync(srcPath)) fail(`no source file ${rel(srcPath)}`);
   const src = readFileSync(srcPath, "utf8").trim();
-  const project = readYaml(join(dibs, "PROJECT.yml"));
-  // Complete Tracks live in PROJECT-archive.yml; a Target's table still lists them.
-  const archive = join(dibs, "PROJECT-archive.yml");
-  if (existsSync(archive)) project.tracks = [...(project.tracks || []), ...(readYaml(archive).tracks || [])];
-  let rec, head, markers, trackFile;
+  const project = loadProject();
+  let rec, head, markers;
 
   if (id.startsWith("TG-")) {
-    rec = (project.targets || []).find((t) => t.id === id);
+    rec = (project.targets ?? []).find((t) => t.id === id);
     if (!rec) fail(`${id} is not in .dibs/PROJECT.yml targets`);
+    if (!rec.plan) fail(`${id} has no \`plan\` key (e.g. plan: plans/${id}-slug.html)`);
     head = header({
       id, level: "Target", status: rec.status, heading: rec.aim, lede: rec.reason,
       meta: [
-        ["Tracks", esc((rec.tracks || []).join(", "))],
+        ["Tracks", esc((rec.tracks ?? []).join(", "))],
         ["Plan file", esc(`.dibs/${rec.plan}`)],
         ["Link", rec.artifact && `<a href="${esc(rec.artifact)}">${esc(rec.artifact)}</a>`],
         ["Updated", esc(rec.updated)],
       ],
     });
     markers = { tracks: tracksSection(rec, project) };
+    reportAndStop();
   } else {
-    trackFile = join(dibs, "tracks", `${id}.yml`);
-    if (!existsSync(trackFile)) fail(`no track file ${relative(root, trackFile)}`);
-    rec = readYaml(trackFile);
+    const trackFile = join(dibs, "tracks", `${id}.yml`);
+    if (!existsSync(trackFile)) fail(`no track file ${rel(trackFile)}`);
+    rec = load(trackFile, "track");
+    reportAndStop();
+    if (rec.id !== id) fail(`${rel(trackFile)} has id ${rec.id}, expected ${id}`);
     head = header({
       id, level: rec.target ? `Track under ${rec.target}` : "Adhoc track", status: rec.status,
       heading: rec.what, lede: rec.why,
@@ -228,14 +290,14 @@ function build(id) {
     });
     markers = { files: filesSection(rec.files), decisions: decisionsSection(rec.decisions), steps: stepsSection(rec) };
   }
-  if (!rec.plan) fail(`${id} has no \`plan\` key (e.g. plan: plans/${id}-slug.html)`);
 
   const body = fill(src, markers, srcPath);
   const shell = readFileSync(SHELL, "utf8");
+  // Replacement functions, not strings: a `$` in a title or body must stay literal.
   const html = shell
-    .replace("{{title}}", esc(rec.title || id))
+    .replace("{{title}}", () => esc(rec.title || id))
     .replace("{{body}}", () => `${head}\n\n${nav(body)}\n\n${body}`);
-  return { out: join(dibs, rec.plan), html };
+  return { out: outputPath(rec.plan, id), html };
 }
 
 function sourceIds() {
@@ -244,25 +306,47 @@ function sourceIds() {
   return readdirSync(dir).filter((f) => /^(TK|TG)-\d+\.html$/.test(f)).map((f) => f.replace(/\.html$/, "")).sort();
 }
 
-const args = process.argv.slice(2);
-const check = args.includes("--check");
-let ids = args.filter((a) => !a.startsWith("--"));
-if (args.includes("--all") || (check && !ids.length)) ids = sourceIds();
-if (!ids.length) fail("usage: render.mjs <TK-XX|TG-XX> | --all | --check [IDs]");
+// --check looks at every .dibs file, including Tracks that have no plan page yet.
+function checkAllFiles() {
+  loadProject();
+  const dir = join(dibs, "tracks");
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".yml")).sort()) load(join(dir, f), "track");
+  }
+  const errors = problems.some((p) => p.level === "error");
+  report();
+  return errors;
+}
 
-let stale = 0;
+// ── Main ─────────────────────────────────────────────────────────────────────────────────────
+const args = process.argv.slice(2);
+const check_ = args.includes("--check");
+let ids = args.filter((a) => !a.startsWith("--"));
+const bad = ids.find((id) => !/^(TK|TG)-\d+$/.test(id));
+if (bad) fail(`${bad} is not a Track or Target id (TK-07, TG-01)`);
+if (args.includes("--all") || (check_ && !ids.length)) ids = sourceIds();
+
+let failed = check_ ? checkAllFiles() : false;
+if (!ids.length) {
+  if (args.includes("--all") || check_) {
+    console.log("No plan sources yet in .dibs/plans/src/");
+    process.exit(failed ? 1 : 0);
+  }
+  fail("usage: render.mjs <TK-XX|TG-XX> | --all | --check [IDs]");
+}
+
 for (const id of ids) {
   const { out, html } = build(id);
   const current = existsSync(out) ? readFileSync(out, "utf8") : null;
-  const rel = relative(root, out);
   if (current === html) {
-    console.log(`${id}: up to date  ${rel}`);
-  } else if (check) {
-    stale++;
-    console.log(`${id}: STALE  ${rel}  (run: just plan ${id})`);
+    console.log(`${id}: up to date  ${rel(out)}`);
+  } else if (check_) {
+    failed = true;
+    console.log(`${id}: STALE  ${rel(out)}  (run: just plan ${id})`);
   } else {
+    mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, html);
-    console.log(`${id}: written  ${rel}`);
+    console.log(`${id}: written  ${rel(out)}`);
   }
 }
-if (stale) process.exit(1);
+if (failed) process.exit(1);
