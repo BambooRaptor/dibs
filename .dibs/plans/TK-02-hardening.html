@@ -307,7 +307,7 @@ export function check(doc, file) // → Problem[]
           <tr><td>4</td><td><code>plan: plans/sub/x.html</code> fails with <code>ENOENT</code></td><td><code>mkdirSync(dirname(out), { recursive: true })</code> before writing.</td></tr>
           <tr><td>5</td><td>Bad YAML prints a parser stack trace</td><td>Catch parse errors and print <code>file:line:col message</code>, exit 1.</td></tr>
           <tr><td>6</td><td><code>just plan</code> with no sources exits 1 with a usage error</td><td><code>--all</code> with nothing to render prints "No plan sources yet in .dibs/plans/src/" and exits 0.</td></tr>
-          <tr><td>7</td><td>Folder <code>a&amp;b</code> gets <code>name: a__NAME__b</code></td><td>Fill the template with bash parameter expansion (<code>${tpl//__NAME__/$name}</code>), not <code>sed</code>.</td></tr>
+          <tr><td>7</td><td>Folder <code>a&amp;b</code> gets <code>name: a__NAME__b</code></td><td>Fill the template by splitting the string around <code>__NAME__</code> in bash, not <code>sed</code>, and write the name as a quoted YAML string with <code>\</code> and <code>"</code> escaped. Built: bash 5.2 and newer treat <code>&amp;</code> in a <code>${//}</code> replacement as the match, so plain splitting is used instead. A folder name with <code>\</code> installs correctly, but Node refuses to load any module from such a path, so pages can't render there.</td></tr>
         </tbody>
       </table>
     </div>
@@ -480,28 +480,28 @@ git clone https://github.com/BambooRaptor/dibs ~/dibs &amp;&amp; ~/dibs/install.
   </ol>
   </div>
   <div class="steps-group">
-    <h3>S-02 · Page shell <span class="chip status-in-progress">in-progress</span></h3>
+    <h3>S-02 · Page shell <span class="chip status-complete">complete</span></h3>
   <ol class="steps">
     <li class="done"><span class="sid">S-02-ST-01</span><span>Load pinned <code>mermaid.min.js</code> with an integrity hash; re-render and republish TK-01 and TK-02</span><span class="test">Check: Headless Chrome under the viewer's script rules renders every diagram; a wrong hash leaves readable source</span></li>
-    <li class="checkpoint"><span class="sid">S-02-ST-02</span><span><strong>Checkpoint:</strong> Diagrams on the TK-01 and TK-02 Artifacts in the real viewer</span><span class="test">You check: Both pages show drawn diagrams in light and dark</span></li>
+    <li class="checkpoint done"><span class="sid">S-02-ST-02</span><span><strong>Checkpoint:</strong> Diagrams on the TK-01 and TK-02 Artifacts in the real viewer</span><span class="test">You check: Both pages show drawn diagrams in light and dark</span></li>
   </ol>
   </div>
   <div class="steps-group">
-    <h3>S-03 · Installer <span class="chip status-pending">pending</span></h3>
+    <h3>S-03 · Installer <span class="chip status-complete">complete</span></h3>
   <ol class="steps">
-    <li><span class="sid">S-03-ST-01</span><span>Fix the <code>&amp;</code> bug, add the marked <code>AGENTS.md</code> block, drop the npm step</span><span class="test">Check: <code>test/install.test.mjs</code> covers empty, existing, marked, legacy and <code>a&amp;b</code> projects</span></li>
-    <li><span class="sid">S-03-ST-02</span><span>Make <code>install.sh</code> work when piped from <code>curl</code> (downloads the repo tarball to a temp folder)</span><span class="test">Check: The one-liner installs into a scratch folder and <code>just plan</code> then exits 0</span></li>
+    <li class="done"><span class="sid">S-03-ST-01</span><span>Fix the <code>&amp;</code> bug, add the marked <code>AGENTS.md</code> block, drop the npm step</span><span class="test">Check: <code>test/install.test.mjs</code> covers empty, existing, marked, legacy and <code>a&amp;b</code> projects</span></li>
+    <li class="done"><span class="sid">S-03-ST-02</span><span>Make <code>install.sh</code> work when piped from <code>curl</code> (downloads the repo tarball to a temp folder)</span><span class="test">Check: The one-liner installs into a scratch folder and <code>just plan</code> then exits 0</span></li>
   </ol>
   </div>
   <div class="steps-group">
-    <h3>S-04 · Docs <span class="chip status-pending">pending</span></h3>
+    <h3>S-04 · Docs <span class="chip status-complete">complete</span></h3>
   <ol class="steps">
-    <li><span class="sid">S-04-ST-01</span><span>Trim <code>AGENTS.md</code>, move file shapes into <code>SKILL.md</code>, fix the step ID table, make Claude-only parts conditional</span><span class="test">Check: <code>AGENTS.md</code> names no Claude-only tool without an &quot;if your agent has it&quot; note; IDs match <code>schema.mjs</code></span></li>
-    <li><span class="sid">S-04-ST-02</span><span>Update README (one-line install, Node 20+, what a re-run replaces), <code>package.json</code> engines, CHANGELOG</span><span class="test">Check: README commands run as written in a scratch folder</span></li>
+    <li class="done"><span class="sid">S-04-ST-01</span><span>Trim <code>AGENTS.md</code>, move file shapes into <code>SKILL.md</code>, fix the step ID table, make Claude-only parts conditional</span><span class="test">Check: <code>AGENTS.md</code> names no Claude-only tool without an &quot;if your agent has it&quot; note; IDs match <code>schema.mjs</code></span></li>
+    <li class="done"><span class="sid">S-04-ST-02</span><span>Update README (one-line install, Node 20+, what a re-run replaces), <code>package.json</code> engines, CHANGELOG</span><span class="test">Check: README commands run as written in a scratch folder</span></li>
   </ol>
   </div>
   <div class="steps-group">
-    <h3>S-05 · CI and release <span class="chip status-pending">pending</span></h3>
+    <h3>S-05 · CI and release <span class="chip status-in-progress">in-progress</span></h3>
   <ol class="steps">
     <li><span class="sid">S-05-ST-01</span><span>Add the GitHub Actions workflow and push to <code>main</code></span><span class="test">Check: The first run is green on every Node and OS in the matrix</span></li>
     <li class="checkpoint"><span class="sid">S-05-ST-02</span><span><strong>Checkpoint:</strong> Run the one-line install on a real project of yours and render a plan</span><span class="test">You check: Install, <code>just plan</code>, and a deliberate typo in a track all behave as the README says</span></li>
@@ -524,7 +524,7 @@ git clone https://github.com/BambooRaptor/dibs ~/dibs &amp;&amp; ~/dibs/install.
 <section id="testing">
   <h2>Testing</h2>
   <ul class="facts">
-    <li><code>npm test</code>: renderer bugs 1–6, schema errors with line numbers, duplicate keys, <code>--check</code> over all files; installer cases for empty, plain, marked, legacy and <code>a&amp;b</code> projects, and a re-run.</li>
+    <li><code>npm test</code>: renderer bugs 1–6, schema errors with line numbers, duplicate keys, <code>--check</code> over all files; installer cases for empty, plain, marked, legacy and <code>a&amp;b</code> projects, a re-run, and a piped install from a local tarball (<code>DIBS_TARBALL_URL</code>, a test-only override).</li>
     <li><code>node .agents/skills/dibs-plan/scripts/render.mjs --check</code> on this repo.</li>
     <li>Headless Chrome under the Artifact viewer's script rules for the rendered TK-01 and TK-02 pages, including a deliberately wrong hash.</li>
     <li>You: diagrams in the real Artifact viewer, then the one-line install on a project of yours.</li>

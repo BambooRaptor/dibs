@@ -30,34 +30,32 @@ flowchart LR
 
 ## Install
 
-Clone this repo once, then point the installer at any project:
+One line, run from anywhere, with the path to your project:
 
 ```bash
-git clone https://github.com/BambooRaptor/dibs.git ~/dibs
+curl -fsSL https://raw.githubusercontent.com/BambooRaptor/dibs/main/install.sh | bash -s -- ~/code/my-app
 ```
 
-```bash
-~/dibs/install.sh ~/code/my-app
-```
+It downloads this repo into a temporary folder, installs from it, and deletes it. To pin a version,
+set `DIBS_REF` to a tag, branch or commit: `... | DIBS_REF=v1.0.0 bash -s -- ~/code/my-app`. From a
+clone, `./install.sh ~/code/my-app` does the same without downloading.
 
-```bash
-cd ~/code/my-app && npm i -D yaml
-```
-
-Re-run the same command later to update a project. The installer replaces only the DiBS-owned
-skill folder; it never overwrites your `AGENTS.md`, `.dibs/` or `justfile`:
+Re-run the same command to update a project. What it writes:
 
 | Path in your project | First run | Re-run |
 | --- | --- | --- |
-| `.agents/skills/dibs-plan/` | added | updated from this repo |
+| `.agents/skills/dibs-plan/` | added | **replaced** from this repo: it belongs to DiBS, so edits made there are lost |
 | `.claude/skills/dibs-plan` | symlink for Claude Code | kept |
-| `AGENTS.md` | created, or DiBS section appended | kept (prints a `diff` command if the DiBS section is out of date) |
+| `AGENTS.md` | created, or the DiBS block appended | only the text between `<!-- dibs:start -->` and `<!-- dibs:end -->` is replaced; the rest of the file is never touched |
 | `.dibs/PROJECT.yml`, `PROJECT-archive.yml` | created | kept |
 | `.docs/CODEBASE.md` | starter map | kept |
 | `justfile` | created, or `plan` recipes appended | kept |
 
-Requirements: Node 18+, the `yaml` (or `js-yaml`) npm package in the project, and
-[`just`](https://github.com/casey/just) if you want the short commands.
+An `AGENTS.md` from before the markers existed (a `# DiBS Workflow` section with no markers) is left
+alone, and the installer says how to switch it to the marked block.
+
+Requirements: Node 20 or newer, and [`just`](https://github.com/casey/just) if you want the short
+commands. Nothing to `npm install`: the YAML parser ships inside the skill.
 
 ## Using it
 
@@ -96,7 +94,7 @@ AGENTS.md                         the workflow your agent follows
 .dibs/
   PROJECT.yml                     vision, project decisions, Targets, active Tracks
   PROJECT-archive.yml             complete Tracks (read on demand)
-  tracks/TK-07.yml                one Track: files, decisions, steps, statuses
+  tracks/TK-07.yml                one Track: files, decisions, steps, statuses (checked on render)
   plans/src/TK-07.html            hand-written explanation and diagrams
   plans/TK-07-csv-export.html     rendered page (generated; never edit by hand)
 .docs/CODEBASE.md                 short codebase index, with area files beside it
@@ -112,12 +110,20 @@ before and after, how it works, data, risks and rollback, testing.
 ```bash
 just plan TK-07      # render one page
 just plan            # render every page that has a source
-just plan-check      # exit 1 if any rendered page is stale (good for CI)
+just plan-check      # check every .dibs file, exit 1 on a problem or a stale page (good for CI)
+```
+
+Every YAML file is checked before a page renders. A mistake is reported with its file, line and
+key, for example:
+
+```text
+.dibs/tracks/TK-07.yml:14:7 steps[1].status: "done" must be one of pending, in-progress, complete
 ```
 
 Diagrams are Mermaid (`flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `erDiagram`) plus at
 most one hand-drawn SVG per page for a before/after comparison. Pages are a single responsive HTML
-file with light and dark themes; Mermaid loads from jsDelivr wherever the page is opened. In Claude,
+file with light and dark themes; Mermaid loads from jsDelivr, one pinned file checked by its integrity hash, wherever the page is
+opened; offline, the diagram source stays readable. In Claude,
 the agent publishes each page as a private Artifact so you get a stable link to comment on;
 elsewhere, open the file locally.
 
@@ -128,13 +134,20 @@ locally to see the diagrams render).
 
 ## Customizing
 
-- **Workflow rules**: edit `AGENTS.md` in your project. Keep the `# DiBS Workflow` heading so the
-  installer can tell the section is there.
+- **Workflow rules**: put your own rules in `AGENTS.md` outside the `dibs:start` / `dibs:end`
+  markers. Text between the markers is replaced when you update.
 - **Page look**: edit `.agents/skills/dibs-plan/assets/shell.html` here, not in a project, or the
   next install overwrites it. Then `just plan` re-renders every page.
 - **What a plan must contain**: `.agents/skills/dibs-plan/SKILL.md`.
 
 ## Contributing to DiBS itself
 
-This repo uses DiBS on itself: see [`.dibs/`](.dibs). After changing the renderer or the shell,
-run `npm i` once, then `just plan && just plan-check`.
+This repo uses DiBS on itself: see [`.dibs/`](.dibs). Run `npm i` once, then:
+
+```bash
+npm test                 # renderer, schema and installer tests
+just plan && just plan-check
+npm run build:vendor     # after changing the pinned yaml version in package.json
+```
+
+CI runs the same on Node 20, 22 and 24, on Linux and macOS.

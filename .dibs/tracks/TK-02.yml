@@ -108,7 +108,7 @@ sections:
         testable: "`npm test` passes; the reported repro for each bug now gives the right page or a clear error"
   - id: S-02
     concern: Page shell
-    status: in-progress
+    status: complete
     steps:
       - id: S-02-ST-01
         description: Load pinned `mermaid.min.js` with an integrity hash; re-render and republish TK-01 and TK-02
@@ -116,36 +116,36 @@ sections:
         testable: Headless Chrome under the viewer's script rules renders every diagram; a wrong hash leaves readable source
       - id: S-02-ST-02
         description: Diagrams on the TK-01 and TK-02 Artifacts in the real viewer
-        status: pending
+        status: complete
         checkpoint: true
         testable: Both pages show drawn diagrams in light and dark
   - id: S-03
     concern: Installer
-    status: pending
+    status: complete
     steps:
       - id: S-03-ST-01
         description: Fix the `&` bug, add the marked `AGENTS.md` block, drop the npm step
-        status: pending
+        status: complete
         testable: "`test/install.test.mjs` covers empty, existing, marked, legacy and `a&b` projects"
       - id: S-03-ST-02
         description: Make `install.sh` work when piped from `curl` (downloads the repo tarball to a temp folder)
-        status: pending
+        status: complete
         testable: The one-liner installs into a scratch folder and `just plan` then exits 0
   - id: S-04
     concern: Docs
-    status: pending
+    status: complete
     steps:
       - id: S-04-ST-01
         description: Trim `AGENTS.md`, move file shapes into `SKILL.md`, fix the step ID table, make Claude-only parts conditional
-        status: pending
+        status: complete
         testable: "`AGENTS.md` names no Claude-only tool without an \"if your agent has it\" note; IDs match `schema.mjs`"
       - id: S-04-ST-02
         description: Update README (one-line install, Node 20+, what a re-run replaces), `package.json` engines, CHANGELOG
-        status: pending
+        status: complete
         testable: README commands run as written in a scratch folder
   - id: S-05
     concern: CI and release
-    status: pending
+    status: in-progress
     dependencies: [S-01, S-02, S-03, S-04]
     steps:
       - id: S-05-ST-01

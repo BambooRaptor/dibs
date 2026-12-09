@@ -1,202 +1,91 @@
-# `.docs/` — Living Codebase Map
-
-> Always check `.docs/` first to understand the codebase before discussing or building.
-
-The `.docs/` directory holds a living map of the codebase — directory structure, component hierarchy, data flow, API routes, and key technical decisions. It is the single source of truth for codebase architecture knowledge.
-
-**How to use:**
-- **Agent**: Read `.docs/CODEBASE.md` at the start of a conversation to load the big picture. It is a short index; read an area file it lists (`directory.md`, `api.md`, `data.md`, …) only when the work touches that area
-- **Agent**: Update the matching `.docs/` area file when adding new directories, routes, providers, or changing architecture; keep `CODEBASE.md` itself to the overview, key decisions and the area table
-- **Human**: Review `.docs/` to understand the project structure without reading every file
-
-**Rules:**
-- Keep `.docs/` up to date as the codebase evolves
-- Add new files to `.docs/` when creating new major modules
-- Reference `.docs/` in place of inline architectural explanations
-
----
-
+<!-- dibs:start · Managed by the DiBS installer (github.com/BambooRaptor/dibs). Text between these markers is replaced on update; put project rules outside them. -->
 # DiBS Workflow
 
-DiBS is the development workflow for this project: **Di**scuss → **B**uild → **S**ync.
+DiBS is this project's development workflow: **Di**scuss → **B**uild → **S**ync. Simple changes stay
+simple; ambitious ones get the structure they need. The agent decides which is which; the user just
+describes what they want.
 
-It replaces ceremony-heavy planning frameworks. Simple changes stay simple. Ambitious changes get the structure they need. Agent identifies which is which — the user just describes what they want.
+## Every conversation starts here
 
----
+- Read `.dibs/PROJECT.yml`: the vision, project decisions, Targets, and active and pending Tracks.
+  Complete Tracks are in `.dibs/PROJECT-archive.yml`; read it only when an old Track comes up or a
+  request may repeat finished work.
+- Read `.docs/CODEBASE.md`, the short map of the codebase. Open an area file it lists only when the
+  work touches that area.
 
-## The Hierarchy
+## Hierarchy
 
-Documentation is organized into three levels. Agent assigns the level automatically based on the request.
+| Level | ID | What it is | When |
+| --- | --- | --- | --- |
+| Target | `TG-01` | North star grouping related Tracks | Only for ambitious, multi-track goals |
+| Track | `TK-07` | What we're building and how | Always. Most requests are one adhoc Track |
+| Section | `S-02` | Steps grouped by concern inside a Track | Only when concerns separate cleanly |
+| Step | `ST-03`, or `S-02-ST-01` inside a Section | A testable action, or a human checkpoint | Always |
 
-| Level                | What it is                                                  | Required?                                          |
-| -------------------- | ----------------------------------------------------------- | -------------------------------------------------- |
-| **Target** (`TG-XX`) | Abstract north star grouping related Tracks                 | No — only for ambitious multi-track goals          |
-| **Track** (`TK-XX`)  | What we're building and how                                 | Always                                             |
-| **Section** (`S-XX`) | Grouping of steps by concern within a Track                 | Only when a Track has clear separation of concerns |
-| **Step** (`ST-XX`)   | Discrete, testable action, or human verification checkpoint | Always                                             |
+Decisions are `D-01` for the project and `TK-07-D-01` for a Track.
 
-**Adhoc changes** are standalone Tracks with no Target. This is the default for most requests.
+## Rules that are never skipped
 
----
-
-## DO NOT SKIP: When starting a conversation load the main project context ('./.dibs/PROJECT.yml') into Agent's memory before discussing the request. This ensures Agent can reference existing Targets, Tracks, and decisions to maintain consistency and avoid duplication. `PROJECT.yml` lists only active and pending Tracks; complete ones are in `.dibs/PROJECT-archive.yml`, which is not loaded up front — read or grep it only when an old Track is referenced or a new request may repeat finished work.
-
-## DO NOT SKIP: Document the plan in `.dibs/` files before moving to Build. This ensures the plan is preserved and can be referred back to during Build, and that decisions are recorded for future reference.
-
-## DO NOT SKIP: Every Track and Target is planned as an HTML plan page with diagrams, generated from its YAML and a source file, published as a private Artifact and saved in `.dibs/plans/`. Never propose a plan as markdown in chat or in a plan file. How to write, render and publish the page is in the **dibs-plan** skill: `.agents/skills/dibs-plan/SKILL.md` (Claude Code loads it through `.claude/skills/dibs-plan`; agents without skill support read the file directly).
+1. Every Track and Target is planned as an HTML plan page, generated from its YAML and a source
+   file by the **dibs-plan** skill: `.agents/skills/dibs-plan/SKILL.md` (Claude Code loads it from
+   `.claude/skills/dibs-plan`; other agents read the file). Never propose a plan as markdown in chat
+   or in a plan file. The skill also holds every YAML key and the checks they must pass.
+2. No app code changes until the user approves the plan in chat with an explicit yes.
+3. The plan (YAML, source and rendered page) is committed before Build starts. A design change
+   during Build updates the page in the same commit as the code.
+4. `just plan-check` (or `node .agents/skills/dibs-plan/scripts/render.mjs --check`) passes before
+   every Sync commit.
 
 ## Phase 1: Discuss
 
-**Does not use plan mode.** Plan mode only allows writing its markdown plan file, so it cannot produce the HTML plan page. Discuss is read-only for source code: no app files are edited until the plan is approved.
+Read-only for app code. If your agent has a plan mode that only writes markdown, don't use it: it
+can't produce the plan page.
 
-1. Agent reads the request and **self-identifies** the hierarchy level:
-   - Simple/adhoc → propose a standalone Track + Steps
-   - Ambitious/multi-part → propose a Target (new or existing) + Tracks under it
-2. Agent spawns agents to gather information needed to analyse data flow requirements, files to be touched, and surfaces any ambiguities or architectural decisions, and exposes any underlying assumptions (e.g. "Which files are affected by this change?"). This step is recursive — if new questions arise during planning, Agent can spawn more agents to resolve them before finalizing the plan.
-3. **Blocking questions first.** Questions whose answer changes the design (approach, data model, screens, scope) are asked with `AskUserQuestion` before the page is written, so the page describes one design. Non-blocking questions go on the page as open decisions marked "needs your answer", each with a recommendation.
-4. **Write the plan page** with the dibs-plan skill: the track YAML (files, decisions, steps) and `.dibs/plans/src/TK-XX.html` (the explanation and Mermaid diagrams), rendered with `just plan TK-XX`. The bar: a developer could build the Track from the page without asking how it works.
-5. IMPORTANT: Mark checkpoints for human verification during Build (`checkpoint: true` on the step)
-6. **Publish and review.** Publish the rendered page as a private Artifact and give the user the link. The user replies in chat or comments on the page. Each revision re-renders and republishes the same path, so the link never changes.
-7. **Discuss closes only on an explicit approval in chat** ("approved", "go ahead", or the approve button). A comment, emoji or silence is not approval. Open decisions are answered and moved to decided on the page before approval.
-8. DO NOT SKIP: After approval, set the track to `in-progress`, add the `PROJECT.yml` entry, re-render, and commit the YAML, the source and the rendered page together before moving to Build. This ensures the plan is preserved and can be referred back to during Build, and that decisions are recorded for future reference.
+1. Pick the level: an adhoc Track with steps, or a Target with Tracks under it.
+2. Research what the change touches: data flow, files, assumptions, decisions it needs. Use
+   subagents if your agent has them; repeat while new questions come up.
+3. Ask the questions whose answer changes the design (approach, data model, screens, scope) before
+   writing the page, with your agent's question tool if it has one, otherwise in chat. Other
+   questions go on the page as open decisions, each with a recommendation.
+4. Write the plan with the skill: `.dibs/tracks/TK-XX.yml` and `.dibs/plans/src/TK-XX.html`, then
+   `just plan TK-XX`. The bar: a developer could build it from the page without asking how it works.
+5. Mark human verification steps `checkpoint: true`.
+6. Share the page: publish it as a private Artifact if your agent can, otherwise give the local
+   path. Revisions re-render and republish the same page, so the link never changes.
+7. Discuss closes only on an explicit approval in chat ("approved", "go ahead"). A comment, an emoji
+   or silence is not approval. Open decisions are answered and moved to decided first.
+8. Then set the Track to `in-progress`, add it to `PROJECT.yml`, re-render, and commit the YAML,
+   source and page together.
 
-Existing markdown plans in `.dibs/plans/` stay as they are; they are not converted.
-
----
+Older markdown plans in `.dibs/plans/` stay as they are.
 
 ## Phase 2: Build
 
-**Before writing any code**, Agent first checks `.dibs/PROJECT.yml` for active Tracks:
-
-- If **active Tracks exist** → present them and ask the user which one to work on
-- If **no Tracks exist** → switch to Discuss and ask the user what they'd like to work on
-
-Once a Track is selected, Agent reads its plan page (the track YAML's `plan` key) and runs the context gate:
-
-> "Did Discuss provide enough clarity — ambiguities resolved, architectural patterns agreed on — to proceed confidently?"
-
-- If **yes** → present all steps upfront, then execute autonomously until each checkpoint
-- If **no** → surface the gaps first, resolve them, then proceed
-
-**At checkpoints**, execution pauses for human verification.
-
-**If the design changes during Build** (a new field, a different flow, a dropped or added step), update the YAML or source, re-render (`just plan TK-XX`) and republish to the same link in the same commit as the code, so the page always describes what is being built.
-
-**If fixes or changes are needed during verification**, a mini DiBS cycle runs inline:
-
-1. Discuss the fix (briefly in chat; small fixes need no plan page, but update the page if the fix changes the design it describes)
-2. Build the fix
-3. Sync the fix (update statuses, commit)
-
-Then resume the parent Build.
-
----
+1. Check `.dibs/PROJECT.yml` for active Tracks. If there are some, ask which one to work on; if
+   there are none, go back to Discuss.
+2. Read the Track's plan page and ask: did Discuss leave enough clarity to build with confidence? If
+   not, resolve the gaps first.
+3. List the steps, then work through them on your own until the next checkpoint, where you stop for
+   the user to verify.
+4. A fix needed at a checkpoint runs a small cycle inline: agree it briefly in chat, build it, update
+   statuses and commit, then carry on. Update the page only if the fix changes the design.
 
 ## Phase 3: Sync
 
-After a full Discuss + Build cycle closes:
+1. Set step, Section, Track and Target statuses. Move a complete Track's entry from `PROJECT.yml` to
+   `PROJECT-archive.yml`.
+2. Note on the page anything built differently, re-render, republish; `just plan-check` must pass.
+3. Add a `CHANGELOG.md` entry: what changed and why.
+4. Comment code only where the logic is not obvious.
+5. Commit with conventional commits that name the ID (`feat(TK-07): add CSV export`). Stage specific
+   files, never `git commit -a`; ask about unrelated changes rather than sweeping them in. Split large
+   changes into focused commits.
+6. Push.
+7. If your agent keeps memory between sessions, save the decisions and context worth keeping.
 
-1. **Update `.dibs/PROJECT.yml`** — mark Track/Target statuses, add any project-level decisions reached during Build. Move a complete Track's entry to `.dibs/PROJECT-archive.yml` (same shape)
-2. **Update `.dibs/tracks/TK-XX.yml`** — mark step/section statuses, capture track-level decisions
-3. **Update the plan page** — note anything built differently in the source, re-render, republish to the same link; `just plan-check` must pass
-4. **Update `CHANGELOG.md`** — summarize what changed and why
-5. **Add inline comments** where logic is non-obvious (only where genuinely needed)
-6. **Commit** with conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, etc.) with a clear message referencing the Track/Target ID (e.g. `feat(TK-03): add divisional planetary table`) and a detailed description in the commit body if needed. NEVER RUN `git commit -a` — always stage specific files to ensure only intended changes are committed. If the change is large, consider breaking it into multiple commits for clarity, each with a focused scope and clear message. If files unrelated to the change at hand are also present, review them carefully and decide whether to include them in the commit or leave them for a separate commit, or ask the user for guidance if unsure.
-7. **Push** to GitHub (`.dibs/` is committed alongside code)
-8. **Update Agent memory** with decisions or context worth preserving across sessions
+## Codebase map
 
----
-
-## .dibs File Structure
-
-### `.dibs/PROJECT.yml`
-
-```yaml
-name: string
-description: string
-vision: string
-
-decisions:
-  - id: D-01
-    decision: string
-    reason: string
-    date: YYYY-MM-DD
-
-targets:
-  - id: TG-01
-    aim: string
-    reason: string
-    status: pending | in-progress | complete | blocked | abandoned | deferred | wishlist
-    dependencies: [TG-XX] # other Targets this depends on
-    tracks: [TK-XX, TK-XX]
-    plan: plans/TG-01-slug.html # HTML plan page, relative to .dibs/
-    artifact: https://claude.ai/artifact/… # published link of the same page
-
-tracks: # index of active and pending Tracks - adhoc and under Targets; complete ones move to PROJECT-archive.yml
-  - id: TK-01
-    what: string
-    status: pending | in-progress | complete | blocked | abandoned | deferred | wishlist
-    target: TG-XX | null
-    file: tracks/TK-01.yml
-```
-
-### `.dibs/tracks/TK-XX.yml`
-
-```yaml
-id: TK-01
-what: string
-why: string
-how: string
-status: pending | in-progress | complete | blocked | abandoned | deferred | wishlist
-target: TG-XX | null
-title: Short Page Name # page <title>, stable once published
-plan: plans/TK-01-slug.html # rendered plan page, relative to .dibs/ (source: plans/src/TK-01.html)
-artifact: https://claude.ai/artifact/… # published link of the same page
-
-files: # rendered as the plan page's Files table
-  - path: string
-    change: new | edit | delete
-    why: string
-
-decisions:
-  - id: TK-01-D-01
-    decision: string
-    reason: string
-    status: open # only while it needs the user's answer
-    recommendation: string # for open decisions
-
-# Use sections when the Track has clear separation of concerns
-sections:
-  - id: S-01
-    concern: string
-    status: pending | in-progress | complete | blocked | abandoned | deferred | wishlist
-    dependencies: [S-XX] # other Sections in this Track this depends on
-    steps:
-      - id: S-01-ST-01
-        description: string
-        status: pending | in-progress | complete
-        testable: string # how to verify this step is done
-        checkpoint: true # human verification step (optional)
-
-# Use steps directly when the Track is simple (no sections needed)
-steps:
-  - id: ST-01
-    description: string
-    status: pending | in-progress | complete
-    testable: string
-    checkpoint: true # optional
-```
-
----
-
-## ID Reference
-
-| Type              | Format                   | Example      |
-| ----------------- | ------------------------ | ------------ |
-| Target            | `TG-XX`                  | `TG-01`      |
-| Track             | `TK-XX`                  | `TK-03`      |
-| Section           | `S-XX` (scoped to Track) | `S-02`       |
-| Step (in section) | `ST-XX`                  | `S-02-ST-01` |
-| Step (no section) | `ST-XX`                  | `ST-04`      |
-| Project decision  | `D-XX`                   | `D-01`       |
-| Track decision    | `TK-XX-D-XX`             | `TK-03-D-02` |
+`.docs/` is the living map of the codebase. `CODEBASE.md` stays a short index (overview, key
+decisions, a table of area files). Update the matching area file when adding directories, routes or
+providers, or changing the architecture, and add a new one for a new major module.
+<!-- dibs:end -->

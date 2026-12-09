@@ -67,9 +67,10 @@ Keep every section; "None." is a valid answer.
 ## Diagrams
 
 - Default to Mermaid in `<pre class="mermaid">`: `flowchart` for data flow, `sequenceDiagram` for
-  requests, `stateDiagram-v2` for lifecycles, `erDiagram` for data models. The shell loads Mermaid
-  from jsDelivr and renders them wherever the page is opened (Artifact viewer, local file, any
-  host). Don't load Mermaid yourself.
+  requests, `stateDiagram-v2` for lifecycles, `erDiagram` for data models. The shell loads one pinned
+  Mermaid file from jsDelivr, checked by its integrity hash, and renders them wherever the page is
+  opened (Artifact viewer, local file, any host). Offline, the diagram source stays readable. Don't
+  load Mermaid yourself.
 - Use real names on nodes (paths, functions, collections, fields, routes) and label every arrow with
   what happens (`onSnapshot`, `POST /api/x`, `every 30 s`).
 - At most one hand-drawn inline SVG per page, for a comparison where layout carries the meaning
@@ -77,49 +78,95 @@ Keep every section; "None." is a valid answer.
   unique marker ids, `role="img"`, an `aria-label`, and a `<figcaption>` stating the claim.
 - Draw what the decision turns on, not the whole system.
 
-## YAML keys the renderer reads
+## YAML files
+
+Every file below is checked against `scripts/schema.mjs` before a page renders, and `--check`
+checks all of them, including Tracks with no page yet. Each mistake is printed with its place, for
+example `.dibs/tracks/TK-07.yml:14:7 steps[1].status: "done" must be one of pending, in-progress,
+complete`. Unknown keys are warnings, so a project may add its own fields; everything else listed
+here is an error. Quote any value that contains `: ` or starts with a special character.
+
+### `.dibs/tracks/TK-XX.yml`
 
 ```yaml
-id: TK-74
-what: One line, shown as the page heading
+id: TK-74                       # required, matches the file name
+what: One line, shown as the page heading      # required
+status: pending                 # required: pending | in-progress | complete | blocked | abandoned | deferred | wishlist
+plan: plans/TK-74-slug.html     # needed to render: output path inside .dibs/plans/
 title: Short Page Name          # <title>; keep it stable once published
 why: >                          # shown as the page lede; `backticks` become code
   …
-plan: plans/TK-74-slug.html     # output path, relative to .dibs/
+how: …
+target: TG-01                   # or null for an adhoc Track
 artifact: https://claude.ai/…   # published link, once there is one
 updated: 2026-11-27             # optional, shown in the header
-status: pending | in-progress | complete | …
-target: TG-XX | null
 files:
   - path: app/x.ts
-    change: new | edit | delete
+    change: new                 # new | edit | delete
     why: What changes and why
 decisions:
   - id: TK-74-D-01
     decision: The question or the decision
-    status: open                # omit once decided
-    recommendation: For open decisions
+    status: open                # only while it needs the user's answer; omit once decided
+    recommendation: Required while open
     reason: Why
-steps:                          # or sections[].steps
+steps:                          # either steps, or sections (not both)
   - id: ST-01
     description: What is done
-    status: pending | in-progress | complete
-    checkpoint: true            # human verification
+    status: pending             # pending | in-progress | complete
     testable: How it is checked
+    checkpoint: true            # human verification; true or false
+sections:
+  - id: S-01
+    concern: What this group of steps is about
+    status: pending             # same values as the Track
+    dependencies: [S-02]
+    steps:
+      - id: S-01-ST-01          # ...same keys as steps above
 ```
 
-Targets: `aim`, `reason`, `status`, `tracks`, `plan`, `artifact`, `updated` on the Target's entry in
-`.dibs/PROJECT.yml`; the `<!-- dibs:tracks -->` marker lists its Tracks with links to their pages.
+### `.dibs/PROJECT.yml` and `.dibs/PROJECT-archive.yml`
+
+```yaml
+name: "my-app"
+description: …
+vision: …
+decisions:
+  - id: D-01
+    decision: …
+    reason: …
+    date: 2026-12-10
+targets:
+  - id: TG-01
+    aim: The north star, shown as the page heading
+    reason: Why, shown as the lede
+    status: pending
+    dependencies: [TG-02]
+    tracks: [TK-07, TK-08]
+    plan: plans/TG-01-slug.html
+    artifact: https://claude.ai/…
+tracks:                         # PROJECT.yml: active and pending; the archive: complete ones
+  - id: TK-07
+    what: …
+    status: in-progress
+    target: TG-01               # or null
+    file: tracks/TK-07.yml
+```
+
+A Target's page source uses the `<!-- dibs:tracks -->` marker, which lists its Tracks (archived
+ones too) with links to their pages.
 
 ## Commands
 
 ```bash
-node .agents/skills/dibs-plan/scripts/render.mjs TK-74       # one page
+node .agents/skills/dibs-plan/scripts/render.mjs TK-74       # one page (or just plan TK-74)
 node .agents/skills/dibs-plan/scripts/render.mjs --all       # every page with a source
-node .agents/skills/dibs-plan/scripts/render.mjs --check     # exit 1 if any page is stale
+node .agents/skills/dibs-plan/scripts/render.mjs --check     # check every file; exit 1 on a problem or a stale page
 ```
 
-The script needs the `yaml` (or `js-yaml`) npm package in the project. It exits 1 with the reason
-for a missing marker, source file, track file or `plan` key.
+Needs Node 20 or newer and nothing else: the YAML parser ships in `scripts/vendor/yaml.mjs`. It
+exits 1 with the reason for a schema problem, a missing marker, source file, track file or `plan`
+key, or a `plan` path outside `.dibs/plans/`.
 
-Reference: the DiBS repo ships a filled example, `.dibs/plans/src/TK-01.html` and its rendered page.
+Reference: the DiBS repo ships filled examples, `.dibs/plans/src/TK-01.html` and `TK-02.html`, and
+their rendered pages.

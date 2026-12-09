@@ -101,7 +101,7 @@ export function check(doc, file) // → Problem[]
           <tr><td>4</td><td><code>plan: plans/sub/x.html</code> fails with <code>ENOENT</code></td><td><code>mkdirSync(dirname(out), { recursive: true })</code> before writing.</td></tr>
           <tr><td>5</td><td>Bad YAML prints a parser stack trace</td><td>Catch parse errors and print <code>file:line:col message</code>, exit 1.</td></tr>
           <tr><td>6</td><td><code>just plan</code> with no sources exits 1 with a usage error</td><td><code>--all</code> with nothing to render prints "No plan sources yet in .dibs/plans/src/" and exits 0.</td></tr>
-          <tr><td>7</td><td>Folder <code>a&amp;b</code> gets <code>name: a__NAME__b</code></td><td>Fill the template with bash parameter expansion (<code>${tpl//__NAME__/$name}</code>), not <code>sed</code>.</td></tr>
+          <tr><td>7</td><td>Folder <code>a&amp;b</code> gets <code>name: a__NAME__b</code></td><td>Fill the template by splitting the string around <code>__NAME__</code> in bash, not <code>sed</code>, and write the name as a quoted YAML string with <code>\</code> and <code>"</code> escaped. Built: bash 5.2 and newer treat <code>&amp;</code> in a <code>${//}</code> replacement as the match, so plain splitting is used instead. A folder name with <code>\</code> installs correctly, but Node refuses to load any module from such a path, so pages can't render there.</td></tr>
         </tbody>
       </table>
     </div>
@@ -207,7 +207,7 @@ git clone https://github.com/BambooRaptor/dibs ~/dibs &amp;&amp; ~/dibs/install.
 <section id="testing">
   <h2>Testing</h2>
   <ul class="facts">
-    <li><code>npm test</code>: renderer bugs 1–6, schema errors with line numbers, duplicate keys, <code>--check</code> over all files; installer cases for empty, plain, marked, legacy and <code>a&amp;b</code> projects, and a re-run.</li>
+    <li><code>npm test</code>: renderer bugs 1–6, schema errors with line numbers, duplicate keys, <code>--check</code> over all files; installer cases for empty, plain, marked, legacy and <code>a&amp;b</code> projects, a re-run, and a piped install from a local tarball (<code>DIBS_TARBALL_URL</code>, a test-only override).</li>
     <li><code>node .agents/skills/dibs-plan/scripts/render.mjs --check</code> on this repo.</li>
     <li>Headless Chrome under the Artifact viewer's script rules for the rendered TK-01 and TK-02 pages, including a deliberately wrong hash.</li>
     <li>You: diagrams in the real Artifact viewer, then the one-line install on a project of yours.</li>

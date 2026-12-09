@@ -1,43 +1,54 @@
 #!/usr/bin/env bash
-# Adds DiBS to a project, or updates the dibs-plan skill in one that already has it.
+# Adds DiBS to a project, or updates it in one that already has it.
 #
-#   ./install.sh /path/to/project
+#   curl -fsSL https://raw.githubusercontent.com/BambooRaptor/dibs/main/install.sh | bash -s -- PATH
+#   ./install.sh PATH                      (from a clone of the DiBS repo)
 #
-# Safe to re-run. It never overwrites the project's own files:
-#   - .agents/skills/dibs-plan/        replaced (DiBS-owned; this is the update path)
-#   - .claude/skills/dibs-plan         symlink, created if missing
-#   - AGENTS.md                        created, or the DiBS section appended if it has none
-#   - .dibs/PROJECT.yml, archive       created if missing
-#   - .docs/CODEBASE.md                created if missing
-#   - justfile                         created, or the plan recipes appended if missing
+#   DIBS_REF=v1.0.0   install a tag, branch or commit instead of main (when piped from curl)
+#
+# Safe to re-run. What it writes in the project:
+#   .agents/skills/dibs-plan/     replaced every run: it belongs to DiBS, so local edits there are lost
+#   .claude/skills/dibs-plan      symlink so Claude Code finds the skill, created if missing
+#   AGENTS.md                     only the text between <!-- dibs:start --> and <!-- dibs:end -->;
+#                                 created, appended or updated, never anything outside the markers
+#   .dibs/PROJECT.yml, archive    created if missing
+#   .docs/CODEBASE.md             created if missing
+#   justfile                      created, or the plan recipes appended once
 set -euo pipefail
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-target="${1:-}"
-if [[ -z "$target" ]]; then
-  echo "usage: ./install.sh /path/to/project" >&2
-  exit 1
-fi
-if [[ ! -d "$target" ]]; then
-  echo "dibs: $target is not a directory" >&2
-  exit 1
-fi
-target="$(cd "$target" && pwd)"
-if [[ "$target" == "$here" ]]; then
-  echo "dibs: point install.sh at another project, not the DiBS repo itself" >&2
-  exit 1
-fi
+say() { printf '  %-30s %s\n' "$1" "$2"; }
+die() { echo "dibs: $*" >&2; exit 1; }
 
-say() { printf '  %-34s %s\n' "$1" "$2"; }
+target="${1:-}"
+[[ -n "$target" ]] || die "usage: install.sh /path/to/project"
+[[ -d "$target" ]] || die "$target is not a directory"
+target="$(cd "$target" && pwd)"
+
+# Where the DiBS files come from: beside this script in a clone, otherwise a downloaded copy.
+here=""
+if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+if [[ -z "$here" || ! -d "$here/.agents/skills/dibs-plan" ]]; then
+  ref="${DIBS_REF:-main}"
+  url="${DIBS_TARBALL_URL:-https://codeload.github.com/BambooRaptor/dibs/tar.gz/$ref}"
+  here="$(mktemp -d "${TMPDIR:-/tmp}/dibs.XXXXXX")"
+  trap 'rm -rf "$here"' EXIT
+  echo "Downloading DiBS ($ref)"
+  curl -fsSL "$url" | tar -xz -C "$here" --strip-components=1 || die "could not download $url"
+  [[ -d "$here/.agents/skills/dibs-plan" ]] || die "$url does not contain the dibs-plan skill"
+fi
+[[ "$target" != "$here" ]] || die "point install.sh at another project, not the DiBS repo itself"
+
 echo "DiBS → $target"
 
-# 1. The dibs-plan skill: always refreshed from this repo.
+# 1. The dibs-plan skill: always refreshed.
 skill="$target/.agents/skills/dibs-plan"
-existed=$([[ -d "$skill" ]] && echo yes || echo no)
+if [[ -d "$skill" ]]; then state=updated; else state=added; fi
 mkdir -p "$target/.agents/skills"
 rm -rf "$skill"
 cp -R "$here/.agents/skills/dibs-plan" "$skill"
-say ".agents/skills/dibs-plan/" "$([[ $existed == yes ]] && echo updated || echo added)"
+say ".agents/skills/dibs-plan/" "$state"
 
 # 2. Claude Code finds skills under .claude/skills; point it at the shared copy.
 link="$target/.claude/skills/dibs-plan"
@@ -49,29 +60,53 @@ else
   say ".claude/skills/dibs-plan" "linked"
 fi
 
-# 3. AGENTS.md carries the workflow itself.
+# 3. AGENTS.md: DiBS owns only the marked block.
+START='<!-- dibs:start'
+END='<!-- dibs:end -->'
+block="$(mktemp "${TMPDIR:-/tmp}/dibs-block.XXXXXX")"
+awk -v s="$START" -v e="$END" 'index($0, s) == 1 { on = 1 } on { print } index($0, e) == 1 { on = 0 }' "$here/AGENTS.md" > "$block"
+[[ -s "$block" ]] || die "AGENTS.md in the DiBS repo has no dibs:start/dibs:end block"
 agents="$target/AGENTS.md"
 if [[ ! -f "$agents" ]]; then
-  cp "$here/AGENTS.md" "$agents"
+  cp "$block" "$agents"
   say "AGENTS.md" "added"
-elif grep -q '^# DiBS Workflow' "$agents"; then
-  if diff -q <(sed -n '/^# DiBS Workflow/,$p' "$agents") <(sed -n '/^# DiBS Workflow/,$p' "$here/AGENTS.md") >/dev/null; then
-    say "AGENTS.md" "kept (DiBS section up to date)"
+elif grep -q "^$START" "$agents"; then
+  grep -q "^$END" "$agents" || die "$agents has a dibs:start marker but no dibs:end"
+  updated="$(mktemp "${TMPDIR:-/tmp}/dibs-agents.XXXXXX")"
+  # Print everything outside the markers as is; swap what is between them for the new block.
+  awk -v s="$START" -v e="$END" -v f="$block" '
+    index($0, s) == 1 { while ((getline line < f) > 0) print line; skip = 1; next }
+    skip && index($0, e) == 1 { skip = 0; next }
+    !skip { print }
+  ' "$agents" > "$updated"
+  if cmp -s "$updated" "$agents"; then
+    rm -f "$updated"
+    say "AGENTS.md" "kept (DiBS block up to date)"
   else
-    say "AGENTS.md" "kept; DiBS section differs, compare with:"
-    echo "    diff <(sed -n '/^# DiBS Workflow/,\$p' $agents) <(sed -n '/^# DiBS Workflow/,\$p' $here/AGENTS.md)"
+    mv "$updated" "$agents"
+    say "AGENTS.md" "DiBS block updated"
   fi
+elif grep -q '^# DiBS Workflow' "$agents"; then
+  say "AGENTS.md" "kept: DiBS section has no markers"
+  echo "    To let re-runs update it, replace that section with the block between the markers in"
+  echo "    https://github.com/BambooRaptor/dibs/blob/main/AGENTS.md, then run this again."
 else
-  { printf '\n---\n\n'; cat "$here/AGENTS.md"; } >> "$agents"
-  say "AGENTS.md" "DiBS section appended"
+  { printf '\n'; cat "$block"; } >> "$agents"
+  say "AGENTS.md" "DiBS block appended"
 fi
+rm -f "$block"
 
-# 4. .dibs/ project index.
+# 4. .dibs/ project index. The folder name is inserted as a quoted YAML string, by plain string
+#    splitting, so characters like & / \ " in it can't break the file.
 mkdir -p "$target/.dibs/tracks" "$target/.dibs/plans/src"
 if [[ -f "$target/.dibs/PROJECT.yml" ]]; then
   say ".dibs/PROJECT.yml" "kept"
 else
-  sed "s/__NAME__/$(basename "$target")/" "$here/templates/PROJECT.yml" > "$target/.dibs/PROJECT.yml"
+  name="$(basename "$target")"
+  name="${name//\\/\\\\}"
+  name="${name//\"/\\\"}"
+  tpl="$(cat "$here/templates/PROJECT.yml")"
+  printf '%s%s%s\n' "${tpl%%__NAME__*}" "$name" "${tpl#*__NAME__}" > "$target/.dibs/PROJECT.yml"
   say ".dibs/PROJECT.yml" "added"
 fi
 if [[ -f "$target/.dibs/PROJECT-archive.yml" ]]; then
@@ -87,13 +122,13 @@ if [[ -f "$target/.docs/CODEBASE.md" ]]; then
 else
   mkdir -p "$target/.docs"
   cp "$here/templates/CODEBASE.md" "$target/.docs/CODEBASE.md"
-  say ".docs/CODEBASE.md" "added (fill it in, or ask your agent to)"
+  say ".docs/CODEBASE.md" "added"
 fi
 
 # 6. just recipes for rendering plan pages.
 jf=""
-for name in justfile Justfile .justfile; do
-  [[ -f "$target/$name" ]] && jf="$target/$name" && break
+for f in justfile Justfile .justfile; do
+  if [[ -f "$target/$f" ]]; then jf="$target/$f"; break; fi
 done
 if [[ -z "$jf" ]]; then
   cp "$here/templates/justfile" "$target/justfile"
@@ -105,13 +140,11 @@ else
   say "$(basename "$jf")" "plan recipes appended"
 fi
 
-# 7. The renderer parses YAML with the project's own yaml or js-yaml package.
+# 7. The renderer only needs Node 20 or newer; the YAML parser ships inside the skill.
 echo
-if [[ -d "$target/node_modules/yaml" || -d "$target/node_modules/js-yaml" ]]; then
-  echo "Ready. Render plan pages with: just plan TK-01"
-elif [[ -f "$target/package.json" ]]; then
-  echo "Next: cd $target && npm i -D yaml"
+node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if (( node_major >= 20 )); then
+  echo "Ready. Render a plan page with: just plan TK-01   (or: node .agents/skills/dibs-plan/scripts/render.mjs TK-01)"
 else
-  echo "Next: cd $target && npm init -y && npm i -D yaml"
-  echo "      (the plan renderer needs Node and the yaml package)"
+  echo "Installed. Plan pages need Node 20 or newer to render: https://nodejs.org"
 fi
