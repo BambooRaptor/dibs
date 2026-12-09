@@ -159,12 +159,21 @@ article { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 </style>
 <script type="module">
 // Renders <pre class="mermaid"> everywhere the page is opened: the Artifact viewer, a local file,
-// any static host. jsDelivr is on the Artifact viewer's script allowlist. Offline, the diagram
-// source stays readable.
+// any static host. jsDelivr is on the Artifact viewer's script allowlist. One pinned file with an
+// integrity hash: if its bytes ever differ, or the page is offline, the diagram source stays readable.
+const MERMAID = {
+  src: "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js",
+  integrity: "sha256-pDvBr9RG+cTMZqxd1F0C6NZeJvxTROwO94f4jW3bb54=",
+};
 const pending = [...document.querySelectorAll("pre.mermaid")].filter((p) => !p.querySelector("svg"));
 if (pending.length) {
   try {
-    const { default: mermaid } = await import("https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs");
+    const mermaid = await new Promise((done, failed) => {
+      const s = Object.assign(document.createElement("script"), { src: MERMAID.src, integrity: MERMAID.integrity, crossOrigin: "anonymous" });
+      s.onload = () => (window.mermaid ? done(window.mermaid) : failed(new Error("mermaid missing")));
+      s.onerror = failed;
+      document.head.append(s);
+    });
     // The Artifact viewer sets data-theme on <html>; otherwise follow the system.
     const forced = document.documentElement.dataset.theme;
     const dark = forced ? forced === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
@@ -246,7 +255,10 @@ if (pending.length) {
       Required keys missing, a wrong type, a value outside its list, an ID that doesn't match its
       pattern, <code>steps</code> and <code>sections</code> both present, an open decision with no
       recommendation, and a <code>plan</code> path that leaves <code>.dibs/plans/</code> are
-      errors. Unknown keys are warnings, so a project can add its own fields.</p>
+      errors. Unknown keys are warnings, so a project can add its own fields. <code>plan</code> is
+      required only to render a page: run against RE Motoverse, 66 older tracks from before plan
+      pages had none. That run also found real mistakes there (three files that don't parse, sections
+      filed under <code>decisions</code> in TK-77), which is the point; fixing them is not in this Track.</p>
     <pre class="mermaid">sequenceDiagram
   participant J as just plan TK-07
   participant R as render.mjs
@@ -328,12 +340,15 @@ git clone https://github.com/BambooRaptor/dibs ~/dibs &amp;&amp; ~/dibs/install.
     <h3>Pinned Mermaid</h3>
     <p>The shell swaps the dynamic <code>import()</code> of the module build for one classic script
       with a subresource-integrity hash. The browser refuses the file if its bytes differ from the
-      hash, and the diagram source stays on the page as readable text, the same as offline.</p>
-    <pre><code>&lt;script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"
-        integrity="sha384-…" crossorigin="anonymous" defer&gt;&lt;/script&gt;
-&lt;script type="module"&gt;
-  // waits for window.mermaid, then mermaid.run({ nodes: pending }) with the viewer's theme
-&lt;/script&gt;</code></pre>
+      hash, and the diagram source stays on the page as readable text, the same as offline. The
+      script tag is only added when the page has a diagram, so pages without one load nothing.
+      Built with the <code>sha256</code> hash jsDelivr publishes for the file.</p>
+    <pre><code>const MERMAID = {
+  src: "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js",
+  integrity: "sha256-pDvBr9RG+cTMZqxd1F0C6NZeJvxTROwO94f4jW3bb54=",
+};
+// if a &lt;pre class="mermaid"&gt; is unrendered: append &lt;script src integrity crossorigin&gt;,
+// then mermaid.run({ nodes: pending }) with the viewer's theme</code></pre>
   </article>
 
   <article>
@@ -457,17 +472,17 @@ git clone https://github.com/BambooRaptor/dibs ~/dibs &amp;&amp; ~/dibs/install.
   <h2>Steps</h2>
   <p>Amber steps are checkpoints: work stops there until you have checked the result.</p>
   <div class="steps-group">
-    <h3>S-01 · Renderer and schema <span class="chip status-pending">pending</span></h3>
+    <h3>S-01 · Renderer and schema <span class="chip status-complete">complete</span></h3>
   <ol class="steps">
-    <li><span class="sid">S-01-ST-01</span><span>Vendor the <code>yaml</code> parser and add <code>scripts/build-vendor.mjs</code></span><span class="test">Check: <code>node render.mjs --all</code> works in a folder with no node_modules</span></li>
-    <li><span class="sid">S-01-ST-02</span><span>Write <code>schema.mjs</code> and run it before every render and in <code>--check</code></span><span class="test">Check: A track with <code>status: done</code> fails with <code>TK-XX.yml:LINE:COL steps[N].status</code> and the allowed values</span></li>
-    <li><span class="sid">S-01-ST-03</span><span>Fix bugs 1–6 in <code>render.mjs</code>, each with a failing test first</span><span class="test">Check: <code>npm test</code> passes; the reported repro for each bug now gives the right page or a clear error</span></li>
+    <li class="done"><span class="sid">S-01-ST-01</span><span>Vendor the <code>yaml</code> parser and add <code>scripts/build-vendor.mjs</code></span><span class="test">Check: <code>node render.mjs --all</code> works in a folder with no node_modules</span></li>
+    <li class="done"><span class="sid">S-01-ST-02</span><span>Write <code>schema.mjs</code> and run it before every render and in <code>--check</code></span><span class="test">Check: A track with <code>status: done</code> fails with <code>TK-XX.yml:LINE:COL steps[N].status</code> and the allowed values</span></li>
+    <li class="done"><span class="sid">S-01-ST-03</span><span>Fix bugs 1–6 in <code>render.mjs</code>, each with a failing test first</span><span class="test">Check: <code>npm test</code> passes; the reported repro for each bug now gives the right page or a clear error</span></li>
   </ol>
   </div>
   <div class="steps-group">
-    <h3>S-02 · Page shell <span class="chip status-pending">pending</span></h3>
+    <h3>S-02 · Page shell <span class="chip status-in-progress">in-progress</span></h3>
   <ol class="steps">
-    <li><span class="sid">S-02-ST-01</span><span>Load pinned <code>mermaid.min.js</code> with an integrity hash; re-render and republish TK-01 and TK-02</span><span class="test">Check: Headless Chrome under the viewer's script rules renders every diagram; a wrong hash leaves readable source</span></li>
+    <li class="done"><span class="sid">S-02-ST-01</span><span>Load pinned <code>mermaid.min.js</code> with an integrity hash; re-render and republish TK-01 and TK-02</span><span class="test">Check: Headless Chrome under the viewer's script rules renders every diagram; a wrong hash leaves readable source</span></li>
     <li class="checkpoint"><span class="sid">S-02-ST-02</span><span><strong>Checkpoint:</strong> Diagrams on the TK-01 and TK-02 Artifacts in the real viewer</span><span class="test">You check: Both pages show drawn diagrams in light and dark</span></li>
   </ol>
   </div>

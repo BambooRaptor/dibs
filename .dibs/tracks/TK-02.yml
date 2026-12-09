@@ -92,27 +92,27 @@ decisions:
 sections:
   - id: S-01
     concern: Renderer and schema
-    status: pending
+    status: complete
     steps:
       - id: S-01-ST-01
         description: Vendor the `yaml` parser and add `scripts/build-vendor.mjs`
-        status: pending
+        status: complete
         testable: "`node render.mjs --all` works in a folder with no node_modules"
       - id: S-01-ST-02
         description: Write `schema.mjs` and run it before every render and in `--check`
-        status: pending
+        status: complete
         testable: "A track with `status: done` fails with `TK-XX.yml:LINE:COL steps[N].status` and the allowed values"
       - id: S-01-ST-03
         description: Fix bugs 1–6 in `render.mjs`, each with a failing test first
-        status: pending
+        status: complete
         testable: "`npm test` passes; the reported repro for each bug now gives the right page or a clear error"
   - id: S-02
     concern: Page shell
-    status: pending
+    status: in-progress
     steps:
       - id: S-02-ST-01
         description: Load pinned `mermaid.min.js` with an integrity hash; re-render and republish TK-01 and TK-02
-        status: pending
+        status: complete
         testable: Headless Chrome under the viewer's script rules renders every diagram; a wrong hash leaves readable source
       - id: S-02-ST-02
         description: Diagrams on the TK-01 and TK-02 Artifacts in the real viewer

@@ -49,7 +49,10 @@
       Required keys missing, a wrong type, a value outside its list, an ID that doesn't match its
       pattern, <code>steps</code> and <code>sections</code> both present, an open decision with no
       recommendation, and a <code>plan</code> path that leaves <code>.dibs/plans/</code> are
-      errors. Unknown keys are warnings, so a project can add its own fields.</p>
+      errors. Unknown keys are warnings, so a project can add its own fields. <code>plan</code> is
+      required only to render a page: run against RE Motoverse, 66 older tracks from before plan
+      pages had none. That run also found real mistakes there (three files that don't parse, sections
+      filed under <code>decisions</code> in TK-77), which is the point; fixing them is not in this Track.</p>
     <pre class="mermaid">sequenceDiagram
   participant J as just plan TK-07
   participant R as render.mjs
@@ -131,12 +134,15 @@ git clone https://github.com/BambooRaptor/dibs ~/dibs &amp;&amp; ~/dibs/install.
     <h3>Pinned Mermaid</h3>
     <p>The shell swaps the dynamic <code>import()</code> of the module build for one classic script
       with a subresource-integrity hash. The browser refuses the file if its bytes differ from the
-      hash, and the diagram source stays on the page as readable text, the same as offline.</p>
-    <pre><code>&lt;script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"
-        integrity="sha384-…" crossorigin="anonymous" defer&gt;&lt;/script&gt;
-&lt;script type="module"&gt;
-  // waits for window.mermaid, then mermaid.run({ nodes: pending }) with the viewer's theme
-&lt;/script&gt;</code></pre>
+      hash, and the diagram source stays on the page as readable text, the same as offline. The
+      script tag is only added when the page has a diagram, so pages without one load nothing.
+      Built with the <code>sha256</code> hash jsDelivr publishes for the file.</p>
+    <pre><code>const MERMAID = {
+  src: "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js",
+  integrity: "sha256-pDvBr9RG+cTMZqxd1F0C6NZeJvxTROwO94f4jW3bb54=",
+};
+// if a &lt;pre class="mermaid"&gt; is unrendered: append &lt;script src integrity crossorigin&gt;,
+// then mermaid.run({ nodes: pending }) with the viewer's theme</code></pre>
   </article>
 
   <article>

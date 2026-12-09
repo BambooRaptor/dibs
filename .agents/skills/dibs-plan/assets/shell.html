@@ -159,12 +159,21 @@ article { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 </style>
 <script type="module">
 // Renders <pre class="mermaid"> everywhere the page is opened: the Artifact viewer, a local file,
-// any static host. jsDelivr is on the Artifact viewer's script allowlist. Offline, the diagram
-// source stays readable.
+// any static host. jsDelivr is on the Artifact viewer's script allowlist. One pinned file with an
+// integrity hash: if its bytes ever differ, or the page is offline, the diagram source stays readable.
+const MERMAID = {
+  src: "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js",
+  integrity: "sha256-pDvBr9RG+cTMZqxd1F0C6NZeJvxTROwO94f4jW3bb54=",
+};
 const pending = [...document.querySelectorAll("pre.mermaid")].filter((p) => !p.querySelector("svg"));
 if (pending.length) {
   try {
-    const { default: mermaid } = await import("https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs");
+    const mermaid = await new Promise((done, failed) => {
+      const s = Object.assign(document.createElement("script"), { src: MERMAID.src, integrity: MERMAID.integrity, crossOrigin: "anonymous" });
+      s.onload = () => (window.mermaid ? done(window.mermaid) : failed(new Error("mermaid missing")));
+      s.onerror = failed;
+      document.head.append(s);
+    });
     // The Artifact viewer sets data-theme on <html>; otherwise follow the system.
     const forced = document.documentElement.dataset.theme;
     const dark = forced ? forced === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
