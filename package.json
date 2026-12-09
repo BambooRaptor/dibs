@@ -6,7 +6,7 @@
   "scripts": {
     "plan": "node .agents/skills/dibs-plan/scripts/render.mjs --all",
     "plan-check": "node .agents/skills/dibs-plan/scripts/render.mjs --check",
-    "test": "node --test test/",
+    "test": "node --test test/*.test.mjs",
     "build:vendor": "node scripts/build-vendor.mjs"
   },
   "devDependencies": {
