@@ -150,7 +150,7 @@ sections:
     steps:
       - id: S-05-ST-01
         description: Add the GitHub Actions workflow and push to `main`
-        status: pending
+        status: complete
         testable: The first run is green on every Node and OS in the matrix
       - id: S-05-ST-02
         description: Run the one-line install on a real project of yours and render a plan
