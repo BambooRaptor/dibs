@@ -1,0 +1,7 @@
+# Complete Tracks, moved here from PROJECT.yml in Sync (same shape).
+tracks:
+  - id: TK-01
+    what: install.sh adds DiBS to an existing project, and updates the skill on re-run
+    status: complete
+    target: null
+    file: tracks/TK-01.yml

@@ -1,0 +1,13 @@
+{
+  "name": "dibs",
+  "private": true,
+  "description": "DiBS: Discuss, Build, Sync. An agent workflow with HTML plan pages.",
+  "type": "module",
+  "scripts": {
+    "plan": "node .agents/skills/dibs-plan/scripts/render.mjs --all",
+    "plan-check": "node .agents/skills/dibs-plan/scripts/render.mjs --check"
+  },
+  "devDependencies": {
+    "yaml": "^2.9.0"
+  }
+}

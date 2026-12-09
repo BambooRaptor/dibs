@@ -1,0 +1,61 @@
+id: TK-01
+what: install.sh adds DiBS to an existing project, and updates the skill on re-run
+title: DiBS Installer
+why: >
+  Copying DiBS between projects by hand drifts: one project gets the new renderer, another keeps
+  an old `AGENTS.md`. One script that adds what is missing and refreshes only DiBS-owned files
+  keeps every project on the same workflow without touching its own docs.
+how: >
+  A bash script copies the dibs-plan skill, links it for Claude Code, and creates or appends
+  AGENTS.md, the .dibs index, the .docs map and the just recipes, leaving existing files alone.
+plan: plans/TK-01-installer.html
+updated: 2026-12-09
+status: complete
+target: null
+
+files:
+  - path: install.sh
+    change: new
+    why: The installer. Takes the project path, prints one line per file with what it did.
+  - path: templates/PROJECT.yml
+    change: new
+    why: Empty project index; `__NAME__` becomes the project folder name.
+  - path: templates/PROJECT-archive.yml
+    change: new
+    why: Empty archive for complete Tracks.
+  - path: templates/CODEBASE.md
+    change: new
+    why: Starter `.docs/` index for the codebase map.
+  - path: templates/justfile
+    change: new
+    why: The `plan` and `plan-check` recipes, appended to an existing justfile when missing.
+
+decisions:
+  - id: TK-01-D-01
+    decision: Replace the skill folder on every run; never overwrite AGENTS.md, PROJECT.yml or CODEBASE.md
+    reason: The skill is DiBS-owned, so replacing it is the update path. The others hold the project's own content, so the script only creates them or appends the DiBS section, and prints a diff command when the section is out of date.
+  - id: TK-01-D-02
+    decision: Use the project's own yaml or js-yaml package instead of bundling a parser
+    reason: Keeps the skill a plain copy with no install step; the script says which npm command to run when neither is present.
+  - id: TK-01-D-03
+    decision: Bash, no Node, for the installer
+    reason: It runs before the project has the yaml package, and on any machine with git.
+
+steps:
+  - id: ST-01
+    description: Write templates and install.sh
+    status: complete
+    testable: '`bash -n install.sh` passes'
+  - id: ST-02
+    description: Run it on an empty folder, then again on the same folder
+    status: complete
+    testable: First run adds every file; the second reports each one as kept and the skill as updated
+  - id: ST-03
+    description: Run it on a project that already has AGENTS.md and a justfile
+    status: complete
+    testable: The DiBS section and the plan recipes are appended once, nothing else changes
+  - id: ST-04
+    description: Render a plan page in the installed project
+    status: complete
+    checkpoint: true
+    testable: '`just plan TK-01` writes the page and `just plan-check` passes'

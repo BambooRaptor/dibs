@@ -1,0 +1,117 @@
+<!--
+  Starter source for a DiBS plan page. Copy to .dibs/plans/src/TK-XX.html and replace every {{…}}.
+  The header, section nav, Files, Decisions and Steps are generated from .dibs/tracks/TK-XX.yml:
+  keep the three dibs markers below, and don't write those sections by hand.
+  A Target source (TG-XX.html) uses the single marker dibs:tracks instead of the three.
+  Delete this comment and any example you don't use.
+-->
+<section id="glance">
+  <h2>At a glance</h2>
+  <ul class="facts">
+    <li>{{What a user, admin or developer will notice. One line each, 2–5 lines.}}</li>
+  </ul>
+</section>
+
+<section id="before-after">
+  <h2>Before and after</h2>
+  <p>{{Current behaviour, and what this Track changes in it.}}</p>
+  <!-- The one place a hand-drawn SVG is worth it: a side-by-side where layout carries the meaning.
+       Classes come from the shell: n, n-hot (changed), n-store, n-check (human), n-gone (removed),
+       t, t-b, t-mute, t-hot, t-check, t-gone, e, e-hot, e-gone, lbl, lane, ah, ah-hot.
+       Marker ids must be unique on the page. Otherwise use a Mermaid flowchart. -->
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 760 230" role="img" aria-label="{{Same claim as the caption}}">
+        <defs>
+          <marker id="ba" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="ba-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah-hot" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <text class="t-mute" x="0" y="16">BEFORE</text>
+        <rect class="n" x="0" y="28" width="150" height="52" rx="6"/><text class="t-b" x="75" y="52" text-anchor="middle">{{Component}}</text><text class="t-mute" x="75" y="69" text-anchor="middle">{{path/file.ts}}</text>
+        <rect class="n-store" x="300" y="28" width="150" height="52" rx="6"/><text class="t-b" x="375" y="52" text-anchor="middle">{{Store}}</text><text class="t-mute" x="375" y="69" text-anchor="middle">{{collection}}</text>
+        <line class="e-gone" x1="150" y1="54" x2="298" y2="54" marker-end="url(#ba)"/><text class="lbl" x="224" y="46" text-anchor="middle">{{polls every 30 s}}</text>
+        <line class="lane" x1="0" y1="112" x2="760" y2="112"/>
+        <text class="t-mute" x="0" y="140">AFTER</text>
+        <rect class="n" x="0" y="152" width="150" height="52" rx="6"/><text class="t-b" x="75" y="176" text-anchor="middle">{{Component}}</text><text class="t-mute" x="75" y="193" text-anchor="middle">{{path/file.ts}}</text>
+        <rect class="n-hot" x="300" y="152" width="150" height="52" rx="6"/><text class="t-hot" x="375" y="176" text-anchor="middle">{{New piece}}</text><text class="t-mute" x="375" y="193" text-anchor="middle">{{path/new.ts}}</text>
+        <rect class="n-store" x="600" y="152" width="150" height="52" rx="6"/><text class="t-b" x="675" y="176" text-anchor="middle">{{Store}}</text><text class="t-mute" x="675" y="193" text-anchor="middle">{{collection}}</text>
+        <line class="e-hot" x1="150" y1="178" x2="298" y2="178" marker-end="url(#ba-hot)"/><text class="lbl" x="224" y="170" text-anchor="middle">{{calls fn()}}</text>
+        <line class="e" x1="450" y1="178" x2="598" y2="178" marker-end="url(#ba)"/><text class="lbl" x="524" y="170" text-anchor="middle">{{onSnapshot}}</text>
+      </svg>
+    </div>
+    <figcaption>{{One sentence that states what the diagram shows.}}</figcaption>
+  </figure>
+</section>
+
+<section id="how">
+  <h2>How it works</h2>
+  <!-- One <article> per feature: exact behaviour and edge cases, a Mermaid diagram of the real
+       mechanism with labelled arrows and real names, and the key code shapes. -->
+  <article>
+    <h3>{{Feature name}}</h3>
+    <p>{{Exact behaviour, including offline, retries, empty states, errors and permissions.}}</p>
+    <pre class="mermaid">sequenceDiagram
+  participant K as Client (app/page.tsx)
+  participant API as POST /api/{{route}}
+  participant DB as Database {{table}}
+  K->>API: {{token, answers}}
+  API->>DB: set({{doc path}}, {{fields}})
+  DB-->>API: ok
+  API-->>K: 200 {{status}}</pre>
+    <pre><code>{{Key type, function signature, payload or config shape}}</code></pre>
+  </article>
+
+  <article>
+    <h3>{{Feature with a lifecycle}}</h3>
+    <pre class="mermaid">stateDiagram-v2
+  [*] --> queued: {{created by}}
+  queued --> running: {{lease taken}}
+  running --> done: {{success}}
+  running --> queued: {{lease expired}}
+  done --> [*]</pre>
+  </article>
+
+  <article>
+    <h3>{{Feature that moves data}}</h3>
+    <pre class="mermaid">flowchart LR
+  A["{{component}}<br/>{{path}}"] -->|{{writes}}| B[("{{store}}")]
+  B -->|{{onSnapshot}}| C["{{reader}}<br/>{{path}}"]</pre>
+  </article>
+</section>
+
+<section id="data">
+  <h2>Data</h2>
+  <p>{{Collections, fields, env vars, routes or config added or changed. "No data changes." is a valid answer.}}</p>
+  <div class="table-box">
+    <table>
+      <thead><tr><th>Field / key</th><th>Type</th><th>Written by</th><th>Read by</th><th>Change</th></tr></thead>
+      <tbody>
+        <tr><td class="path">{{sessions.updatedAt}}</td><td>{{Timestamp}}</td><td>{{services/x.ts}}</td><td>{{app/admin/…}}</td><td><span class="kind new">new</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <!-- For several related collections, an erDiagram is clearer than a table:
+  <pre class="mermaid">erDiagram
+  sessions ||--o{ answers : has
+  sessions { string token  timestamp updatedAt }</pre> -->
+</section>
+
+<!-- dibs:files -->
+
+<!-- dibs:decisions -->
+
+<!-- dibs:steps -->
+
+<section id="risks">
+  <h2>Risks and rollback</h2>
+  <ul class="facts">
+    <li>{{What could break, how we would notice, how to undo it.}}</li>
+  </ul>
+</section>
+
+<section id="testing">
+  <h2>Testing</h2>
+  <ul class="facts">
+    <li>{{Commands, test files, manual walks, devices.}}</li>
+  </ul>
+</section>

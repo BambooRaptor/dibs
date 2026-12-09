@@ -1,0 +1,27 @@
+name: __NAME__
+description: One line on what this project is
+vision: Where it is heading, in a sentence or two
+
+decisions: []
+#  - id: D-01
+#    decision: string
+#    reason: string
+#    date: YYYY-MM-DD
+
+targets: []
+#  - id: TG-01
+#    aim: string
+#    reason: string
+#    status: pending
+#    dependencies: []
+#    tracks: [TK-01]
+#    plan: plans/TG-01-slug.html
+#    artifact: https://claude.ai/artifact/…
+
+# Active and pending Tracks only; complete ones move to PROJECT-archive.yml
+tracks: []
+#  - id: TK-01
+#    what: string
+#    status: pending
+#    target: null
+#    file: tracks/TK-01.yml

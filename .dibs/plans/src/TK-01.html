@@ -1,0 +1,139 @@
+<section id="glance">
+  <h2>At a glance</h2>
+  <ul class="facts">
+    <li>A developer runs <code>./install.sh ~/code/my-app</code> from a clone of this repo and gets DiBS in that project.</li>
+    <li>Re-running it on the same project updates the dibs-plan skill and leaves the project's own files as they are.</li>
+    <li>Each file gets one output line: <code>added</code>, <code>updated</code>, <code>kept</code> or <code>appended</code>.</li>
+    <li>The last line says what is still needed, usually <code>npm i -D yaml</code>.</li>
+  </ul>
+</section>
+
+<section id="before-after">
+  <h2>Before and after</h2>
+  <p>Before, DiBS moved between projects by copying folders by hand, so each project kept whichever
+    version of the renderer and the workflow it was copied from. After, every project is installed
+    and updated from this one repo.</p>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 760 250" role="img" aria-label="Before: each project holds its own hand-copied DiBS. After: install.sh copies from one repo into each project.">
+        <defs>
+          <marker id="ba" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="ba-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah-hot" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <text class="t-mute" x="0" y="16">BEFORE</text>
+        <rect class="n" x="0" y="28" width="170" height="52" rx="6"/><text class="t-b" x="85" y="52" text-anchor="middle">Project A</text><text class="t-mute" x="85" y="69" text-anchor="middle">renderer v3, AGENTS v5</text>
+        <rect class="n" x="295" y="28" width="170" height="52" rx="6"/><text class="t-b" x="380" y="52" text-anchor="middle">Project B</text><text class="t-mute" x="380" y="69" text-anchor="middle">renderer v1, AGENTS v2</text>
+        <rect class="n" x="590" y="28" width="170" height="52" rx="6"/><text class="t-b" x="675" y="52" text-anchor="middle">Project C</text><text class="t-mute" x="675" y="69" text-anchor="middle">no skill</text>
+        <line class="e-gone" x1="170" y1="54" x2="293" y2="54" marker-end="url(#ba)"/><text class="lbl" x="232" y="46" text-anchor="middle">cp -R by hand</text>
+        <line class="e-gone" x1="465" y1="54" x2="588" y2="54" marker-end="url(#ba)"/><text class="lbl" x="527" y="46" text-anchor="middle">cp AGENTS.md</text>
+        <line class="lane" x1="0" y1="112" x2="760" y2="112"/>
+        <text class="t-mute" x="0" y="140">AFTER</text>
+        <rect class="n-hot" x="0" y="168" width="170" height="60" rx="6"/><text class="t-hot" x="85" y="194" text-anchor="middle">BambooRaptor/dibs</text><text class="t-mute" x="85" y="212" text-anchor="middle">install.sh</text>
+        <rect class="n" x="400" y="140" width="170" height="40" rx="6"/><text class="t-b" x="485" y="165" text-anchor="middle">Project A</text>
+        <rect class="n" x="400" y="190" width="170" height="40" rx="6"/><text class="t-b" x="485" y="215" text-anchor="middle">Project B</text>
+        <rect class="n" x="590" y="165" width="170" height="40" rx="6"/><text class="t-b" x="675" y="190" text-anchor="middle">Project C</text>
+        <line class="e-hot" x1="170" y1="190" x2="398" y2="160" marker-end="url(#ba-hot)"/>
+        <line class="e-hot" x1="170" y1="204" x2="398" y2="210" marker-end="url(#ba-hot)"/>
+        <path class="e-hot" d="M170,218 C300,245 560,245 588,198" marker-end="url(#ba-hot)"/>
+        <text class="lbl" x="285" y="168" text-anchor="middle">./install.sh &lt;path&gt;</text>
+      </svg>
+    </div>
+    <figcaption>One source of truth: every project is installed and updated from the same repo, instead of copying from whichever project was nearest.</figcaption>
+  </figure>
+</section>
+
+<section id="how">
+  <h2>How it works</h2>
+  <article>
+    <h3>What the installer does to each file</h3>
+    <p>The skill folder belongs to DiBS, so it is replaced on every run. Everything else may hold the
+      project's own content, so the script only creates it when missing or appends the DiBS part
+      once. An <code>AGENTS.md</code> that already has a <code># DiBS Workflow</code> section is never
+      edited; when that section differs from this repo's, the script prints a <code>diff</code>
+      command to compare them by hand.</p>
+    <pre class="mermaid">flowchart TD
+  S["./install.sh &lt;project&gt;"] --> K[".agents/skills/dibs-plan/"]
+  K -->|rm -rf then cp -R| K2["added / updated"]
+  S --> L{".claude/skills/dibs-plan exists?"}
+  L -->|no| L2["ln -s ../../.agents/skills/dibs-plan"]
+  L -->|yes| L3["kept"]
+  S --> A{"AGENTS.md"}
+  A -->|missing| A1["copy"]
+  A -->|"has # DiBS Workflow"| A2["kept, diff hint if different"]
+  A -->|"no DiBS section"| A3["append after ---"]
+  S --> P{".dibs/PROJECT.yml"}
+  P -->|missing| P1["templates/PROJECT.yml, __NAME__ = folder name"]
+  P -->|present| P2["kept"]
+  S --> J{"justfile has plan-check:?"}
+  J -->|no justfile| J1["copy templates/justfile"]
+  J -->|no| J2["append recipes"]
+  J -->|yes| J3["kept"]</pre>
+  </article>
+
+  <article>
+    <h3>Rendering a plan page after install</h3>
+    <p><code>render.mjs</code> walks up from the working directory to the folder holding
+      <code>.dibs/PROJECT.yml</code>, loads the project's <code>yaml</code> (or <code>js-yaml</code>)
+      package through <code>createRequire</code>, and fills the source's markers from the track YAML.
+      A missing package, source, track file, marker or <code>plan</code> key stops it with exit 1 and
+      the reason.</p>
+    <pre class="mermaid">sequenceDiagram
+  participant Dev as just plan TK-01
+  participant R as render.mjs
+  participant Y as .dibs/tracks/TK-01.yml
+  participant Src as .dibs/plans/src/TK-01.html
+  participant Sh as assets/shell.html
+  Dev->>R: node render.mjs TK-01
+  R->>Y: parse (project's yaml package)
+  R->>Src: read, replace dibs:files, dibs:decisions, dibs:steps
+  R->>Sh: wrap header + section nav + body
+  R-->>Dev: written .dibs/plans/TK-01-installer.html</pre>
+    <pre><code>./install.sh /path/to/project     # exit 1 if the path is missing or is this repo
+just plan TK-01                   # render one page
+just plan-check                   # exit 1 if any page is stale</code></pre>
+  </article>
+</section>
+
+<section id="data">
+  <h2>Data</h2>
+  <p>No data changes. The installer writes only files in the target project:</p>
+  <div class="table-box">
+    <table>
+      <thead><tr><th>Path in project</th><th>Source</th><th>On re-run</th></tr></thead>
+      <tbody>
+        <tr><td class="path">.agents/skills/dibs-plan/</td><td>.agents/skills/dibs-plan/</td><td>replaced</td></tr>
+        <tr><td class="path">.claude/skills/dibs-plan</td><td>symlink</td><td>kept</td></tr>
+        <tr><td class="path">AGENTS.md</td><td>AGENTS.md</td><td>kept</td></tr>
+        <tr><td class="path">.dibs/PROJECT.yml</td><td>templates/PROJECT.yml</td><td>kept</td></tr>
+        <tr><td class="path">.dibs/PROJECT-archive.yml</td><td>templates/PROJECT-archive.yml</td><td>kept</td></tr>
+        <tr><td class="path">.docs/CODEBASE.md</td><td>templates/CODEBASE.md</td><td>kept</td></tr>
+        <tr><td class="path">justfile</td><td>templates/justfile</td><td>kept</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- dibs:files -->
+
+<!-- dibs:decisions -->
+
+<!-- dibs:steps -->
+
+<section id="risks">
+  <h2>Risks and rollback</h2>
+  <ul class="facts">
+    <li>Local edits to a project's <code>.agents/skills/dibs-plan/</code> are lost on re-run. Make them in this repo instead; <code>git diff</code> in the project shows what changed.</li>
+    <li>An out-of-date DiBS section in <code>AGENTS.md</code> is reported, not fixed, so a project can lag until someone runs the printed <code>diff</code>.</li>
+    <li>Rollback: everything lands in the project's working tree, so <code>git checkout -- . &amp;&amp; git clean -fd</code> on those paths undoes it.</li>
+  </ul>
+</section>
+
+<section id="testing">
+  <h2>Testing</h2>
+  <ul class="facts">
+    <li><code>bash -n install.sh</code></li>
+    <li>Empty folder: run twice; first run adds all, second reports kept and the skill updated.</li>
+    <li>Folder with its own <code>AGENTS.md</code> and <code>justfile</code>: both get the DiBS part appended once.</li>
+    <li>In the installed folder: <code>npm i -D yaml</code>, copy this TK-01 track and source, <code>just plan TK-01</code>, then <code>just plan-check</code>.</li>
+  </ul>
+</section>

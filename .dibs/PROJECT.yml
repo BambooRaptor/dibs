@@ -1,0 +1,18 @@
+name: dibs
+description: DiBS (Discuss, Build, Sync), an agent development workflow with HTML plan pages, packaged for reuse
+vision: Any project can adopt DiBS with one command, and every plan an agent proposes is a page with real diagrams that a developer could build from.
+
+decisions:
+  - id: D-01
+    decision: Plans are HTML pages generated from track YAML plus a hand-written source, never markdown in chat
+    reason: Diagrams of the real mechanism and a stable, shareable link make plans reviewable; generating the Files, Decisions and Steps sections from YAML keeps the page and the index in step
+    date: 2026-11-27
+  - id: D-02
+    decision: The skill lives in .agents/skills with a .claude/skills symlink
+    reason: One copy serves Claude Code and agents without skill support, which read SKILL.md directly
+    date: 2026-11-27
+
+targets: []
+
+# Active and pending Tracks only; complete ones move to PROJECT-archive.yml
+tracks: []
