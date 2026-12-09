@@ -117,8 +117,9 @@ just plan-check      # exit 1 if any rendered page is stale (good for CI)
 
 Diagrams are Mermaid (`flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `erDiagram`) plus at
 most one hand-drawn SVG per page for a before/after comparison. Pages are a single responsive HTML
-file with light and dark themes. In Claude, the agent publishes each page as a private Artifact so
-you get a stable link to comment on; elsewhere, open the file locally and Mermaid loads from a CDN.
+file with light and dark themes; Mermaid loads from jsDelivr wherever the page is opened. In Claude,
+the agent publishes each page as a private Artifact so you get a stable link to comment on;
+elsewhere, open the file locally.
 
 See a filled example in this repo: [`.dibs/tracks/TK-01.yml`](.dibs/tracks/TK-01.yml) +
 [`.dibs/plans/src/TK-01.html`](.dibs/plans/src/TK-01.html) →

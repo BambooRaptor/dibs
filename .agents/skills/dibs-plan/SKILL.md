@@ -67,8 +67,9 @@ Keep every section; "None." is a valid answer.
 ## Diagrams
 
 - Default to Mermaid in `<pre class="mermaid">`: `flowchart` for data flow, `sequenceDiagram` for
-  requests, `stateDiagram-v2` for lifecycles, `erDiagram` for data models. The Artifact viewer renders
-  them; a local copy loads Mermaid from jsDelivr when opened from disk. Don't load Mermaid yourself.
+  requests, `stateDiagram-v2` for lifecycles, `erDiagram` for data models. The shell loads Mermaid
+  from jsDelivr and renders them wherever the page is opened (Artifact viewer, local file, any
+  host). Don't load Mermaid yourself.
 - Use real names on nodes (paths, functions, collections, fields, routes) and label every arrow with
   what happens (`onSnapshot`, `POST /api/x`, `every 30 s`).
 - At most one hand-drawn inline SVG per page, for a comparison where layout carries the meaning

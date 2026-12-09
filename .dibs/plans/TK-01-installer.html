@@ -151,21 +151,26 @@ ol.steps li.done .sid::after { content: " ✓"; color: var(--ok); }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 
-/* Mermaid: the Artifact viewer renders these natively; local file: copies load Mermaid below. */
+/* Mermaid: the module script below loads Mermaid from jsDelivr and renders these wherever the page is opened. */
 pre.mermaid { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; font-family: var(--f-mono); font-size: 12px; color: var(--muted); overflow-x: auto; margin: 0; }
 pre.mermaid svg { max-width: 100%; height: auto; }
 article { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .steps-group { display: flex; flex-direction: column; gap: 8px; }
 </style>
 <script type="module">
-// Local copies only: the Artifact viewer renders <pre class="mermaid"> itself.
-if (location.protocol === "file:" && document.querySelector("pre.mermaid")) {
+// Renders <pre class="mermaid"> everywhere the page is opened: the Artifact viewer, a local file,
+// any static host. jsDelivr is on the Artifact viewer's script allowlist. Offline, the diagram
+// source stays readable.
+const pending = [...document.querySelectorAll("pre.mermaid")].filter((p) => !p.querySelector("svg"));
+if (pending.length) {
   try {
     const { default: mermaid } = await import("https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs");
-    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    // The Artifact viewer sets data-theme on <html>; otherwise follow the system.
+    const forced = document.documentElement.dataset.theme;
+    const dark = forced ? forced === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "neutral" });
-    await mermaid.run({ querySelector: "pre.mermaid" });
-  } catch (e) { /* offline: the diagram source stays readable */ }
+    await mermaid.run({ nodes: pending });
+  } catch (e) { /* offline or blocked: the diagram source stays readable */ }
 }
 </script>
 
